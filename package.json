@@ -1,0 +1,43 @@
+{
+  "name": "patina",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "An emulation project for Clone Wars Adventures on the web. Fan-made and non-commercial. No game assets included.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jango921/Patina.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node tools/db.mjs && node --watch --watch-preserve-output --env-file=.env server/serve.mjs",
+    "serve": "node tools/db.mjs && node --env-file=.env server/serve.mjs",
+    "extract": "node tools/extract.mjs",
+    "build": "node tools/build-all.mjs",
+    "build:veranda": "node tools/build-veranda.mjs",
+    "build:ui": "node tools/build-flash.mjs",
+    "build:td": "node tools/build-td.mjs",
+    "build:td-stages": "node tools/build-td-stages.mjs",
+    "sim:td": "node tools/sim-td.mjs",
+    "build:sf": "node tools/build-sf.mjs",
+    "sim:sf": "node tools/sim-sf.mjs",
+    "build:duel": "node tools/build-duel.mjs",
+    "test:duel": "node tools/db.mjs && node --env-file=.env tools/test-duel.mjs",
+    "db": "node tools/db.mjs",
+    "players:out": "node tools/db.mjs && node --env-file=.env tools/copy-players.mjs out",
+    "players:in": "node tools/db.mjs && node --env-file=.env tools/copy-players.mjs in",
+    "offline": "OFFLINE=1 node server/serve.mjs",
+    "test:auth": "node tools/db.mjs && node --env-file=.env tools/test-auth.mjs",
+    "test:rooms": "node tools/db.mjs && node --env-file=.env tools/test-rooms.mjs",
+    "load:rooms": "node tools/db.mjs && node --env-file=.env tools/load-rooms.mjs",
+    "player": "node tools/db.mjs && node --env-file=.env tools/player.mjs",
+    "crowd": "node tools/db.mjs && node --env-file=.env tools/crowd.mjs"
+  },
+  "dependencies": {
+    "mongodb": "^7.10.1",
+    "ws": "^8.23.4"
+  }
+}

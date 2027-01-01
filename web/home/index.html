@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patina: a fan-made emulation project</title>
+<meta name="description" content="Patina is a free, fan-made, non-commercial emulation project for an online game that closed in 2014.">
+<link rel="icon" href="/home/art/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/home/home.css">
+<script type="module" src="/home/home.js"></script>
+</head>
+<body>
+<!-- Everything on this page is Patina's own: no picture, lettering or name of the original game. Keep it that way, see README.md "Project rules". -->
+<header>
+  <a class="brand" href="/"><img src="/home/art/logo.svg" alt="Patina" height="52"></a>
+  <button class="link" id="slot" type="button" hidden></button>
+  <button class="quiet" id="corner" type="button"></button>
+</header>
+<main>
+  <section class="top">
+    <div class="intro">
+      <h1 id="plate">Patina</h1>
+      <p class="lead" id="lead"></p>
+      <output class="tag" id="tag" hidden></output>
+    </div>
+
+    <div class="view" data-view="home">
+      <form class="panel" id="login" method="post" novalidate>
+        <h2>Log in</h2>
+        <div class="row"><label for="lUser">Username</label><input id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></div>
+        <div class="row"><label for="lPass">Password</label><input id="lPass" name="password" type="password" autocomplete="current-password" maxlength="128" required></div>
+        <p class="note" role="alert"></p>
+        <button class="green">Log in</button>
+        <button class="link" type="button" data-go="name">New here? Create an account</button>
+      </form>
+    </div>
+
+    <div class="view" data-view="welcome" hidden>
+      <div class="panel">
+        <h2>Welcome back</h2>
+        <p class="who" id="who"></p>
+        <a class="green" href="/play">Play now</a>
+        <button class="link" type="button" data-go="password">Change password</button>
+        <button class="link" type="button" id="logout">Log out</button>
+      </div>
+    </div>
+
+    <div class="view" data-view="name" hidden>
+      <form class="panel" id="name" method="post" novalidate>
+        <h2>Create your character</h2>
+        <div class="row"><label for="rName">Character name</label><input id="rName" name="name" autocomplete="off" spellcheck="false" maxlength="20" required><i class="tick"></i></div>
+        <fieldset class="row sex"><legend>Gender</legend>
+          <label><input type="radio" name="gender" value="male" checked><span>Male</span></label>
+          <label><input type="radio" name="gender" value="female"><span>Female</span></label>
+        </fieldset>
+        <p class="hint">3 to 20 letters. Other players see this name, so please do not use your real one. You can change the gender later, in the game.</p>
+        <p class="note" role="alert"></p>
+        <button class="green">Next</button>
+      </form>
+    </div>
+
+    <div class="view" data-view="account" hidden>
+      <form class="panel" id="account" method="post" novalidate>
+        <h2>Create your account</h2>
+        <div class="row"><label for="rUser">Username</label><input id="rUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required><i class="tick"></i></div>
+        <div class="row"><label for="rPass">Password</label><input id="rPass" name="password" type="password" autocomplete="new-password" maxlength="128" required><i class="tick"></i></div>
+        <div class="row"><label for="rMail">E-mail</label><input id="rMail" name="email" type="email" autocomplete="email" maxlength="254" required><i class="tick"></i></div>
+        <label class="check"><input type="checkbox" name="show"><span>Show my password</span></label>
+        <label class="check"><input type="checkbox" name="terms" required><span>I have read and agree to the <button class="link" type="button" data-text="terms">Terms of Service</button> and the <button class="link" type="button" data-text="privacy">Privacy Policy</button>.</span></label>
+        <p class="note" role="alert"></p>
+        <button class="green">Create account</button>
+      </form>
+    </div>
+
+    <div class="view" data-view="password" hidden>
+      <form class="panel" id="password" method="post" novalidate>
+        <h2>Change your password</h2>
+        <input name="username" autocomplete="username" hidden>
+        <div class="row"><label for="pOld">Present password</label><input id="pOld" name="old" type="password" autocomplete="current-password" maxlength="128" required><i class="tick"></i></div>
+        <div class="row"><label for="pNew">New password</label><input id="pNew" name="password" type="password" autocomplete="new-password" maxlength="128" required><i class="tick"></i></div>
+        <p class="hint">Every other computer that is logged in to your account will be logged out.</p>
+        <p class="note" role="alert"></p>
+        <button class="green">Change password</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="facts">
+    <div><h2>What you can do</h2><p>Walk around a shared 3D hub with other players, furnish a house, and play tower defense, space combat, duels and smaller arcade games.</p></div>
+    <div><h2>Free, and staying free</h2><p>No paid items, no donations, no advertising. The only currency is the credits you earn by playing, and they cannot be bought.</p></div>
+    <div><h2>Thanks to Oxide</h2><p><a href="https://github.com/soir20/oxide" target="_blank" rel="noopener">Oxide</a> is the open source server project whose research Patina builds on. If you enjoy this, go and see their work.</p></div>
+  </section>
+</main>
+
+<footer>
+  <!-- The AGPL asks that everybody who uses this server is offered its source. If you change Patina and run it for others, point this at YOUR source. -->
+  <a href="https://github.com/jango921/Patina" target="_blank" rel="noopener">Source code (AGPL-3.0)</a>
+  <button class="link" type="button" data-text="legal">Legal notices</button>
+  <button class="link" type="button" data-text="privacy">Privacy policy</button>
+  <button class="link" type="button" data-text="terms">Terms of service</button>
+  <button class="link" type="button" data-text="flash">Photosensitivity warning</button>
+</footer>
+
+<dialog id="text"><div class="panel">
+  <article data-is="legal" hidden><h2>Legal notices</h2><p>Patina is an unofficial, fan-made, non-commercial emulation project. It reimplements the server and the client of Clone Wars Adventures, an online game that closed in 2014, for the web. It does not use the original game client. It is neither affiliated with nor supported by The Walt Disney Company, Lucasfilm, or Daybreak Game Company, formerly Sony Online Entertainment. The original game, its characters, names and artwork belong to their owners.</p><p>Patina's own program code is free software under the GNU Affero General Public License, version 3, and comes without any warranty. You may copy, change and share it under that license; the link "Source code" on this page leads to it.</p></article>
+  <article data-is="privacy" hidden><h2>Privacy policy</h2><p>We keep: your username, your character's name and gender, your e-mail address, when you created the account and when you last logged in, and what belongs to your character: its looks, things, credits, houses, titles and scores. Your password is stored only in scrambled form (a hash); nobody can read it, us included.</p><p>Other players only see your character. Nothing is given to anybody else, and there is no advertising or tracking.</p><p>One cookie keeps you logged in, for up to 30 days. To stop attackers from guessing passwords, network addresses are remembered for up to an hour.</p></article>
+  <article data-is="terms" hidden><h2>Terms of service</h2><p>Be kind. Do not insult, threaten or cheat other players, and do not pick names that hurt anybody.</p><p>Keep your password to yourself, and never use one you use somewhere else. Do not try to get into other people's accounts.</p><p>Nothing here is for sale: do not buy or sell accounts, items or credits.</p><p>The game is free and comes without any promise that it works or stays online. Accounts that break these rules can be closed.</p></article>
+  <article data-is="flash" hidden><h2>Photosensitivity warning</h2><p>Some people can have seizures when they see flashing lights or patterns, even if it never happened to them before. This game shows flashes, explosions and fast-moving lights. If you or somebody in your family has epilepsy, ask a doctor before playing. Stop at once if you feel dizzy or your sight changes.</p></article>
+  <form method="dialog"><button class="green">OK</button></form>
+</div></dialog>
+</body>
+</html>

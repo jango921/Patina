@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<link rel="icon" href="/home/art/mark.svg" type="image/svg+xml" />
+<title>Patina</title>
+<style>
+  :root { color-scheme: dark; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05070d;
+    font-family: 'Segoe UI', system-ui, sans-serif; color: #cfe3ff; }
+  /* The game's own cursor, see tools/build-cursor.mjs. */
+  :root { --cursor: url(/assets/ui/cursor.png) 1 0, auto; }
+  html, body { cursor: var(--cursor) !important; }
+  html.turning, html.turning * { cursor: none !important; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+  canvas.movie { width: 100%; height: 100%; }
+
+  /* The original HUD windows, at their native sizes */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+  #hud.off > *, .playing #hud > :not(#topRightDock) { opacity: 0; pointer-events: none; }
+  body.alone #hud { visibility: hidden; }
+  #dim { position: fixed; inset: 0; z-index: 10; background: #000; opacity: 0; transition: opacity .5s; pointer-events: none; }
+  body.dim #dim { opacity: .5; }
+  .win { position: absolute; pointer-events: auto; }
+  .win.notes, .win.notes * { pointer-events: none; }
+  .win > * { width: 100%; height: 100%; display: block; }
+  #playerPanel { left: 0; top: 0; width: 313px; height: 78px; }
+  #topRightDock { right: 0; top: 0; width: 208px; height: 42px; }
+  #gameDock { left: 50%; bottom: 0; width: 891px; height: 64px; margin-left: -445px; }
+  #socialWidget { left: 0; top: 253px; width: 90px; height: 125px; }
+  #tips { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
+  #messages { position: fixed; inset: 0; pointer-events: none; z-index: 55; } #messages * { pointer-events: none; }
+  .figure { position: absolute; pointer-events: none; }
+  .hudMenu { width: 185px; height: 400px; }
+  #prompt { left: 50%; bottom: 62px; width: 315px; height: 40px; margin-left: -157px; }
+  #chat { left: 0; bottom: 80px; width: 265px; height: 179px; }
+  #chat.small { clip-path: inset(0 calc(100% - 48px) calc(100% - 94px) 0); }   /* only its tab is left: the rest must not catch clicks */
+  /* on a lot, see src/house.js */
+  #houseOwner { right: 0; bottom: 60px; width: 265px; height: 90px; }
+  #houseEdit { left: 50%; bottom: 3px; width: 800px; height: 249px; margin-left: -400px; }
+  #houseMenu { width: 434px; height: 380px; }
+  #houseNote { position: absolute; left: 0; right: 0; bottom: 262px; text-align: center; font: bold 20px Arial, sans-serif; color: #ffd75e; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+  .away { visibility: hidden !important; pointer-events: none !important; }
+  #hud.editing #gameDock, #hud.editing #prompt { visibility: hidden; pointer-events: none; }
+  /* a minigame fills the screen; the dock with options, help and exit stays */
+  .playing #hud { z-index: 45; }
+  .tdview { position: fixed; inset: 0; z-index: 20; touch-action: none; }
+  .tdhud { position: fixed; inset: 0; z-index: 25; pointer-events: none; } .tdhud > *, .tdhud > div > * { width: 100%; height: 100%; display: block; }
+  .td #hud { opacity: 0; pointer-events: none; } .td #hud * { pointer-events: none !important; }   
+
+  /* Windows, see src/windows.js */
+  #windows { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+  #windows .back { z-index: 1; overflow: hidden; }
+  #windows .game { z-index: 2; }
+  #windows .window { z-index: 3; }
+  #windows .veil { position: absolute; inset: 0; pointer-events: auto; z-index: 4; }
+  #windows .veil.low { z-index: 3; }                  /* under a window, which comes after it */
+  #windows .dialog { z-index: 5; }
+  #windows .loading { z-index: 9; background: #05070d; }
+  /* covers the picture's own bar and slides off it, see moveBar in src/main.js */
+  #windows .barcover { position: absolute; left: 42.05%; top: 93.6%; width: 20.7%; height: 4.1%; overflow: hidden; clip-path: polygon(0 0, 96% 0, 100% 36%, 100% 100%, 4.5% 100%, 0 56%); }
+  .barcover > i { display: block; width: 100%; height: 100%; background: #2a4d6b; will-change: transform; }
+</style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="dim"></div>
+  <div id="hud" hidden>
+    <div id="playerPanel" class="win"></div>
+    <div id="topRightDock" class="win"></div>
+    <div id="gameDock" class="win"></div>
+    <div id="socialWidget" class="win"></div>
+    <div id="prompt" class="win"></div>
+    <div id="chat" class="win"></div>
+  </div>
+  <div id="windows"></div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./lib/three/three.module.js",
+      "three/addons/": "./lib/three/addons/"
+    }
+  }
+  </script>
+  <script type="module" src="./src/live.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
