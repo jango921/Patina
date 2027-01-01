@@ -295,7 +295,7 @@ export function build(name, [list, clips, look], dir = OUT) {
   });
   glb.json.scenes[0].nodes = [...roots, ...meshes.map((m) => m.node)];
   const log = console.log; console.log = () => {};
-  const meta = buildClips(glb, Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, { gr2: (real(GR2, c + '.gr2') ?? c).replace(/\.gr2$/i, ''), loop: !/^(open|shut|attack|death|entrance)$/.test(k) }])), join(EX, 'gr2'), names, node);
+  const meta = buildClips(glb, Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, { gr2: (real(GR2, c + '.gr2') ?? c).replace(/\.gr2$/i, ''), loop: !/^(open|shut|attack|death\d?|recoil\d?|entrance)$/.test(k) }])), join(EX, 'gr2'), names, node);
   console.log = log;
   const out = glb.build(); writeFileSync(join(dir, name + ".glb"), out);
   const box = models[0].bbox.map((v) => +v.toFixed(2));

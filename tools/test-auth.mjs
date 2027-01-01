@@ -106,6 +106,9 @@ try {
   const deep = JSON.parse('{"a":'.repeat(30) + '1' + '}'.repeat(30));
   for (const changes of [null, [], {}, { password: 'x' }, { look: { ...look, race: 'Hutt' } }, { look: { ...look, wear: { 3: { $gt: 1 } } } }, { look: { ...look, admin: 1 } }, { store: { credits: -1, owned: [] } }, { store: { credits: 1, owned: ['x'] } }, { houses: { $where: 1 } }, { houses: { a: { $set: 1 } } }, { houses: deep }, { 'look.race': 'x' }, { __proto__x: 1 }, { feed: {} }, { titles: { t: 'x'.repeat(3000) } }])
     is(`refuse ${JSON.stringify(changes)?.slice(0, 50)}`, (await as(p1, 'save', { seat: s1, changes })).status, 400);
+  const classes = { active: 1001, xp: { 1: 800, 1001: 3964 }, open: [1002], seen: { basics: 1, 1001: 1 } }; is('battle classes', (await as(p1, 'save', { seat: s1, changes: { classes } })).status, 200);
+  for (const odd of [{ active: 7 }, { xp: { 1: -5 } }, { xp: { 1: 1.5 } }, { xp: { 9: 5 } }, { open: [5] }, { role: 1 }]) is(`refuse class ${JSON.stringify(odd)}`, (await as(p1, 'save', { seat: s1, changes: { classes: { ...classes, ...odd } } })).status, 400);
+  is('cards and decks', (await as(p1, 'save', { seat: s1, changes: { cards: { won: { one01: 1620 }, own: { double: 3 }, decks: [{ name: 'Mine', cards: [['clone', 3], ['double', 2]] }], use: 0, seen: 1 } } })).status, 200); is('refuse a list of cards', (await as(p1, 'save', { seat: s1, changes: { cards: [1] } })).status, 400);
   is('odd seat', (await as(p1, 'save', { seat: { $ne: '' }, changes: { wishList: [1] } })).status, 400); is('too much', (await as(p1, 'save', { seat: s1, changes: { houses: { a: Array(1100).fill('x'.repeat(1000)) } } })).status, 413);
   is('big house', (await as(p1, 'save', { seat: s1, changes: { houses: { a: Array(3000).fill({ id: 1, at: [1.5, 2.25, 3], turn: 0.5 }) } } })).status, 200);
   is('nothing else changed', (await as(p1, 'open', {})).data.look, look);

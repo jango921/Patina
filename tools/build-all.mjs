@@ -18,10 +18,10 @@ const ROWS = [
   [['custom']],
   [['sets', OXIDE]],
   [['veranda'], ['rooms'], ['actors'], ['td-stages']],
-  [['td']], [['sf']], [['duel']], [['housing']],
+  [['td']], [['sf']], [['duel']], [['cards']], [['housing']], [['worlds']],
   [['audio']], [['pictures']],
 ];
-for (const d of ['web/assets/ui', 'web/assets/glb', 'web/assets/movies', 'web/assets/td', 'web/assets/rooms', 'web/assets/housing', 'web/art/ui/sourceart', 'web/Runtime/Client/Resources/Images']) mkdirSync(join(ROOT, d), { recursive: true });
+for (const d of ['web/assets/ui', 'web/assets/glb', 'web/assets/movies', 'web/assets/td', 'web/assets/rooms', 'web/assets/housing', 'web/assets/worlds', 'web/art/ui/sourceart', 'web/Runtime/Client/Resources/Images']) mkdirSync(join(ROOT, d), { recursive: true });
 const run = ([name, ...args]) => new Promise((ok, no) => {
   const began = Date.now(), p = spawn(process.execPath, [join(ROOT, `tools/build-${name}.mjs`), ...args], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] }); let said = '';
   for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { said = (said + d).slice(-4000); });

@@ -1,9 +1,11 @@
 // The original HUD and the windows behind its buttons. Every window is the game's own file, run by windows.js;
 // what the game client did with the answers is done here.
+import { maxima, onVitals, vitals } from './combat/vitals.js';
+import { hasAreaMap, openAreaMap, openGalaxyMap } from './worlds.js';
 import { onTrouble, saves } from './saves.js';
 import { NAME } from './me.js';
 import { anyOpen, closeWindow, isOpen, movieOf, openWindow, runMovie, whenTip } from './windows.js';
-import { gameHelp, gameHooks, gameTitle, currentGame, openGames, pauseGame, quitGame, topScores } from './games.js';
+import { cardButton, CARDS, launchGroup, gameHelp, gameHooks, gameTitle, currentGame, openGames, pauseGame, quitGame, topScores } from './games.js';
 import { credits, openStore, itemRows, ownedShelves, readStock, storeHooks, toggleWish } from './store.js';
 import { change, settings } from './settings.js';
 import { windowSound } from './audio.js';
@@ -16,6 +18,7 @@ import { NAV, wardrobe } from './wardrobe.js';
 import { houseOption, houseState, openHouseList } from './house.js';
 import { say, sayCredits, sayError } from './messages.js';
 import { chooseTitle, tournamentHooks, titleRows } from './tournament.js';
+import { activeClass, classHooks, nextClass, onClass, openClasses, panel, rankOf, welcome } from './classes.js';
 
 const toggle = (id, f) => { if (!closeWindow(id)) { windowSound('UI_LARGE_WINDOW_OPEN'); f(); } };
 
@@ -255,7 +258,7 @@ const BUTTONS = {
   OnCharacterButtonClicked: () => toggle('character', () => openCharacter()), OnPortraitClicked: () => toggle('profile', () => openProfile()),
   OnCommunicatorButtonClicked: () => toggle('mail', openMail), OnSocialButtonClicked: () => toggle('friends', openFriends),
   OnHouseButtonClicked: () => toggle('houses', openHouseList),
-  OnCardGameButtonClicked: () => sayError('The card game ran entirely on its own servers, which have closed.'),
+  OnCardGameButtonClicked: () => { if (!currentGame() && !cardButton()) sayError('Card Assault is not installed here.'); },        // as in the original: the map of Card Assault
 };
 
 // ---- "click to ..." : InteractionPromptWindow.swf ----
@@ -271,10 +274,10 @@ export function showPrompt(name) {
 // [picture number, words, what it does: a function, the name of the next menu, or nothing: grey]
 const gone = (what) => () => sayError(`${what} kept on the game servers, which have closed.`);
 const MENUS = {
-  MainMenu: () => [[6204, 'ui_combat_Map'], [6209, 'ui_Character', 'Character'], [6202, 'ui_houses', () => press('OnHouseButtonClicked')], [6215, 'ui_combat_Weapons', 'WeaponsList'], [842, 'ui_companions', 'PetList'], [6207, 'ui_combat_Mounts', 'MountsList']],
+  MainMenu: () => [[6204, 'ui_combat_Map', hasAreaMap() ? openAreaMap : openGalaxyMap], [6209, 'ui_Character', 'Character'], [6202, 'ui_houses', () => press('OnHouseButtonClicked')], [6215, 'ui_combat_Weapons', 'WeaponsList'], [842, 'ui_companions', 'PetList'], [6207, 'ui_combat_Mounts', 'MountsList']],
   Character: () => [[6232, 'ui_inventory', 'Inventory'], [6222, 'ui_customizations', 'Customization'], [6230, 'ui_profile', 'Profile'], [6231, 'ui_datapad', 'Datapad']],
   Inventory: () => [[5460, 'ui_crates_and_codes', gone('Crates and codes were')], [6218, 'ui_inst_MyGear', () => press('OnCharacterButtonClicked')]],
-  Customization: () => [[6223, 'ui_appearance', () => openCharacter('features')], [6224, 'ui_inst_LightCust', () => openCharacter('saber')], [6199, 'ui_classes', gone('Battle classes were')]],
+  Customization: () => [[6223, 'ui_appearance', () => openCharacter('features')], [6224, 'ui_inst_LightCust', () => openCharacter('saber')], [6199, 'ui_classes', () => toggle('classes', openClasses)]],
   Profile: () => [[6209, 'ui_about_me'], [6216, 'ui_feeds'], [6220, 'ui_scores'], [6217, 'ui_guilds_Friends'], [6218, 'ui_gear'], [6221, 'ui_trophies']].map(([icon, words], i) => [icon, words, () => openProfile(i + 1)]),
   Datapad: () => [[5489, 'ui_Collections', gone('Collections were')], [6233, 'ui_quests_Title', gone('Missions were')]],
   // the arrow of the emotes at the left edge; a kind of which the player has none is grey
@@ -380,20 +383,19 @@ async function openSocial(x, y) {
 }
 addEventListener('pointerdown', (e) => { if (open.length && !e.composedPath().some((n) => n.id === 'gameDock' || n.id === 'socialWidget' || n.classList?.contains('hudMenu'))) closeMenu(); }, { capture: true });
 
-// The original's compass showed in battles only, so there is none here.
-// What the client told the windows about the player. 1001 is the Jedi class (it makes them blue).
-// There is no fighting here, so health and power stay full; the two numbers are those seen in a recording.
-const JEDI = '1001';
+// The original's compass showed in battles only: src/combat/battle.js.
+// What the client told the windows about the player. The number of his battle class gives them their colour.
+// Health and power: src/combat/vitals.js.
 // The action bar: the first of its four slots is the weapon in hand, "Attack" (text 60026) with the weapon's own icon. The other three were for
 // abilities still to come, and the four after them for consumables.
 const EMPTY = { 'Is Empty': 1, 'Icon ID': 0, Name: '', 'Is Enabled': 0, 'Refresh Time Left': 0, 'Total Refresh Time': 0, Quantity: 0, 'Is Targeting': 0, 'Icon Tint Value': 0 };
 const actionBar = () => { const x = inHand(), { left, total } = resting(); return [x ? { ...EMPTY, 'Is Empty': 0, 'Icon ID': x.icon, Name: label(60026), 'Is Enabled': 1, 'Refresh Time Left': Math.round(left * 1000), 'Total Refresh Time': left > 0 ? total * 1000 : 0 } : EMPTY, EMPTY, EMPTY, EMPTY]; };
-const mine = table({ get 'BaseClient.AplActionBar'() { return actionBar(); }, 'BaseClient.GroupMemberData': [{ PlayerName: NAME, PlayerGuid: '1', PlayerJobId: JEDI, CurrentHitPoints: 21000, MaxHitPoints: 21000, CurrentMana: 250, MaxMana: 250 }],
+const mine = table({ get 'BaseClient.AplActionBar'() { return actionBar(); }, 'BaseClient.GroupMemberData': [{ PlayerName: NAME, PlayerGuid: '1', get PlayerJobId() { return activeClass().id; }, get PlayerJobIconId() { return activeClass().icon; }, get PlayerJobRank() { return rankOf(activeClass()); }, get CurrentHitPoints() { return Math.round(vitals().health); }, MaxHitPoints: maxima.health, get CurrentMana() { return Math.round(vitals().power); }, MaxMana: maxima.power }],
   get 'BaseClient.QuickChatData'() { return quickChat(); } });
-const facts = (kind, a, b, c) => (kind === 'lua' ? (/getCurBattleClassId|GetActiveProfileId/.test(a) ? JEDI : null) : mine(kind, a, b, c));
+const facts = (kind, a, b, c) => (kind === 'lua' ? (/getCurBattleClassId|GetActiveProfileId/.test(a) ? String(activeClass().id) : null) : mine(kind, a, b, c));
 
 const WINDOWS = {
-  playerPanel: ['PlayerPanelWindowBattleClass.swf', 'updatePlayerName', () => ({ updatePlayerName: NAME, updatePlayerGuid: '1', updateBattleClassData_name: 'Jedi', updateBattleClassData_rankName: 'Padawan', updateBattleClassData_rank: 1, updateBattleClassData_progress: 0, updateBattleClassData_icon: 6163, updateCoinsBalance: credits(), updateSCBalance: 0 })],
+  playerPanel: ['PlayerPanelWindowBattleClass.swf', 'updatePlayerName', () => ({ updatePlayerName: NAME, updatePlayerGuid: '1', ...Object.fromEntries(panel()), updateCoinsBalance: credits(), updateSCBalance: 0 })],
   topRightDock: ['TopRightDockWindow.swf', 'setIsClientMinimized', () => ({})],
   socialWidget: ['SocialWidgetWindow.swf', 'updateData', () => ({ updateData: 0 })],
   gameDock: ['GameDockWindow.swf', 'updateUnreadMessages', () => ({ updateUnreadMessages: 0, updateGaqMessageCount: 0 })],
@@ -410,12 +412,16 @@ export async function createHud(pick, show, doEmote, act = () => {}) {
   storeHooks({ notice: (t, wrong) => (wrong ? sayError : say)(t), changed: (n) => { sayCredits(n - had); had = n; send('playerPanel', 'updateCoinsBalance', n); }, wishList: () => openProfile(5), help: (page) => howTo(page, true) });
   onTrouble((t) => ask(t));
   gameHooks({ say: sayError, howTo, optionsMenu: gameMenu }); tournamentHooks({ say: (t) => ask(t), profile: () => openProfile() });
+  classHooks({ ask, act: (name) => emote(name), cards: () => launchGroup(CARDS) });
+  onClass(() => { for (const [name, value] of panel()) send('playerPanel', name, value); send('playerPanel', 'setTheme', activeClass().id); movies.gameDock?.news('BaseClient.GroupMemberData'); });
   const on = (kind, a, b, c) => {
     if (a === 'SocialWidgetWindow:handleToggleSubMenu') setTimeout(() => { const r = document.getElementById('socialWidget').getBoundingClientRect(); if (open[0]?.id === 'ActionList') closeMenu(); else openMenu('ActionList', r.left + 90, r.top + 87); });
     if (kind === 'lua' && a === 'Ui.ClickedAbility') { if (Number(c) === 1) setTimeout(() => act(Number(b))); return null; }
     if (kind !== 'event') return facts(kind, a, b, c);
     if (a === 'OnInvokeEmoke') { setTimeout(() => doEmoteNumber(Number(b))); return null; }                    // spelled like that in the file
     const at = b != null && b !== '' && { OnCharacterButtonClicked: 'MainMenu', OnSocialButtonClicked: 'social' }[a];
+    if (a === 'handleNextBattleClassClick') { setTimeout(nextClass); return null; }
+    if (a === 'handleBattleClassWindowOpenClick') { setTimeout(() => { closeMenu(); toggle('classes', openClasses); }); return null; }
     setTimeout(() => {
       const again = open[0]?.id === at; closeMenu();
       if (!at) BUTTONS[a]?.(); else if (!again) { const r = document.getElementById('gameDock').getBoundingClientRect(); if (at === 'MainMenu') openMenu(at, r.left + Number(b) - 35, r.top + (Number(c) || 0)); else openSocial(r.left + Number(b), r.top - (Number(c) || 0)); }
@@ -433,6 +439,8 @@ export async function createHud(pick, show, doEmote, act = () => {}) {
   }), runMovie(document.getElementById('prompt'), 'InteractionPromptWindow.swf', { scaled: false, on: (kind, a) => { if (kind === 'lua' && a === 'InteractionPromptWindow:startClosestInteraction') setTimeout(pick); return null; } })
     .then(async (m) => { await m.until('_root.instance1.handleContextUpdate'); prompt = m; shown = null; showPrompt(''); }).catch((e) => console.warn('prompt failed', e))]);
 
+  onVitals(() => movies.gameDock?.news('BaseClient.GroupMemberData'));
+  welcome();
   const full = () => { send('topRightDock', 'setIsClientMinimized', document.fullscreenElement ? 0 : 1); if (movieOf('options')) movieOf('options').call('setWindowed', document.fullscreenElement ? 1 : 0); };
   document.addEventListener('fullscreenchange', full); full();
   addEventListener('keydown', (e) => {

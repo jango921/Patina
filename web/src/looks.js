@@ -38,9 +38,14 @@ const fits = (x, race, gender) => !x.race || (x.race === race && (BOTH.includes(
 export const species = () => Object.values(speciesOf(look.gender));
 // The same features for someone of the other gender, as far as there are any: colours, skin and designs of the same name. The rest starts as a new character's.
 function carry(features, race, gender) {
-  const to = { ...speciesOf(gender)[race].start }, all = [...items.values()];
-  for (const [slot, id] of Object.entries(features)) { const x = items.get(id), same = x && x.race === race && (fits(x, race, gender) ? x : all.find((y) => y.slot === x.slot && y.race === race && y.gender === (gender === 'female' ? 'female' : undefined) && (x.key ? y.key === x.key : y.name === x.name))); if (same && slot in to) to[slot] = same.id; }
+  const to = { ...speciesOf(gender)[race].start };
+  for (const [slot, id] of Object.entries(features)) { const same = counterpart(id, race, gender); if (same && slot in to) to[slot] = same.id; }
   return to;
+}
+// The same feature for that gender, if there is one.
+export function counterpart(id, race, gender) {
+  const x = items.get(Number(id)); if (!x || x.race !== race) return null;
+  return fits(x, race, gender) ? x : [...items.values()].find((y) => y.slot === x.slot && y.race === race && y.gender === (gender === 'female' ? 'female' : undefined) && (x.key ? y.key === x.key : y.name === x.name)) ?? null;
 }
 
 const read = () => { try { return JSON.parse(saves.cwaLook || '{}') ?? {}; } catch { return {}; } };
@@ -90,7 +95,7 @@ async function part(glb, slot, change, on) {
   return out;
 }
 const now = () => {
-  const race = trialRace ?? look.race, gender = trialGender ?? look.gender, base = trialRace ? speciesOf(gender)[race].start : gender !== look.gender ? carry(look.features, race, gender) : look.features, get = (s) => itemOf(trial[s] ?? base[s]);
+  const race = trialRace ?? look.race, gender = trialGender ?? look.gender, worn = { ...(trialRace ? speciesOf(gender)[race].start : look.features), ...trial }, on = gender !== look.gender ? carry(worn, race, gender) : worn, get = (s) => itemOf(on[s]);
   return { race, gender, get, clothes: CLOTHES.filter((s) => !(bare && s === SLOT.head)).map((s) => itemOf(look.wear[s])).filter(Boolean) };
 };
 // Tells the rest once he looks the way he will be seen outside the window.
@@ -311,6 +316,8 @@ export function inHand() {
   const id = look?.held === 'saber' ? look.saber[7] ?? look.saber[8] : look?.held, x = itemOf(id);
   return x && x.kind !== 'onehandgadget' ? x : null;
 }
+// How the attack going on hurts: how the weapon is held, and its shot with its moments (tools/shots.mjs).
+export const blow = () => ({ kind: attackAs, shot: saber?.[0]?.shot ?? null });
 // The basic attack with what is in his hand. Gives its number, for the other players, or -1.
 export function attack() {
   const n = rest.left > 0 || !inHand() || !avatar ? -1 : avatar.attack(attackAs, saber?.[0]?.shot?.lead); if (n < 0) return n;
@@ -384,20 +391,21 @@ export async function readySabers() {
   g.add(made.it); return g;
 }
 export async function dressAvatar(a) { avatar = a; await loadChoices(); await dress(); await guard(draw()); }
-export function tryOn(slot, id) { trial[slot] = Number(id); return guard(dress()); }
-// Another species, or the other gender: one of them at a time, as the list on that page has it.
-export function trySpecies(id) { const x = itemOf(id); trialRace = x?.race ?? null; trialGender = x?.sex ?? null; return guard(dress()); }
+// The heads of men and women are in one row: with a head of the other gender he becomes a woman, or she a man.
+const otherGender = (x) => { const g = x?.slot === SLOT.style && x.race === look.race ? x.gender ?? 'male' : look.gender; return g === look.gender ? null : g; };
+export function tryOn(slot, id) { trial[slot] = Number(id); if (slot === SLOT.style) trialGender = otherGender(itemOf(id)); return guard(dress()); }
+export function trySpecies(id) { const x = itemOf(id); trialRace = x?.race ?? null; trialGender = null; return guard(dress()); }
 export function putBack(slot) {
   const had = slot == null ? Object.keys(trial).length || trialRace || trialGender : trial[slot] !== undefined;
-  if (slot == null) { trialRace = trialGender = null; for (const s in trial) delete trial[s]; } else delete trial[slot];
+  if (slot == null) { trialRace = trialGender = null; for (const s in trial) delete trial[s]; } else { delete trial[slot]; if (slot === SLOT.style) trialGender = null; }
   if (had) guard(dress());
 }
 export const showBare = (on) => { if (bare !== on) { bare = on; guard(dress()); } };
 export async function keep(ids) {
-  const list = ids.map(itemOf), sex = list.find((x) => x.sex)?.sex;
-  if (sex && sex !== look.gender) { await keepGender(sex); look.features = carry(look.features, look.race, sex); look.gender = sex; }     // first of all: if the server says no, nothing changes
+  const list = ids.map(itemOf), sex = list.map(otherGender).find(Boolean);
+  if (sex) { await keepGender(sex); look.features = carry({ ...look.features, ...Object.fromEntries(list.filter((x) => x.race === look.race && !x.species).map((x) => [x.slot, x.id])) }, look.race, sex); look.gender = sex; }     // first of all: if the server says no, nothing changes
   for (const x of list) {
-    if (x.species) { look.race = x.race; look.features = { ...speciesOf(look.gender)[x.race].start }; } else if (!x.sex && fits(x, look.race, look.gender)) look.features[x.slot] = x.id;
+    if (x.species) { look.race = x.race; look.features = { ...speciesOf(look.gender)[x.race].start }; } else if (fits(x, look.race, look.gender)) look.features[x.slot] = x.id;
   }
   trialRace = trialGender = null; for (const s in trial) delete trial[s];
   await guard(dress()); tell();

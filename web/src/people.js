@@ -142,8 +142,9 @@ function written(text, who, edge = 0) {
   if (edge) { h.lineJoin = 'round'; h.lineWidth = edge; each((p) => h.stroke(p)); paint('#200000'); g.drawImage(one, 0, 0); h.globalCompositeOperation = 'source-over'; h.clearRect(0, 0, one.width, one.height); }
   each((p) => h.fill(p, 'evenodd'));
   h.globalCompositeOperation = 'destination-out'; h.lineWidth = THIN; each((p) => h.stroke(p));
-  paint('#000'); g.drawImage(one, SHADOW * size, SHADOW * size); paint(lettering.colors[who]); g.drawImage(one, 0, 0); return c;
+  paint('#000'); g.drawImage(one, SHADOW * size, SHADOW * size); paint(lettering.colors[who] ?? who); g.drawImage(one, 0, 0); return c;
 }
+export const lettered = written;                           // who: also a colour
 function asTag(c) {
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
   const tag = asLabel(new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false })));

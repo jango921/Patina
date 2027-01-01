@@ -83,7 +83,7 @@ export function parseDme(buf) {
   const meshes = [];
   let vertexBase = 0; // running global vertex index (draw-call offsets span all meshes)
   for (let m = 0; m < meshCount; m++) {
-    const materialIndex = buf.readUInt32LE(p), material = materials[materialIndex] || null;
+    const materialIndex = buf.readUInt32LE(p), material = materials[materialIndex] ?? materials.at(-1) ?? null;      // the Umbaran's dome points past the end of its list: it is the last one
     p += 16; // preamble[4], first is the material index
     const bpv = buf.readUInt32LE(p); p += 4;
     const vc  = buf.readUInt32LE(p); p += 4;

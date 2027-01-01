@@ -6,6 +6,7 @@ import { events } from './events.mjs';
 import { characters } from './db.mjs';
 import { Refused, body, count, respond, shown, whoIs } from './auth.mjs';
 import { assetData } from './config.mjs';
+import { classOf } from '../web/src/ranks.js';
 
 const RACES = new Set(Object.keys(assetData('ui/custom.json', { races: {} }).races));
 const MOST = 1 << 20;                                               // bytes of one request
@@ -18,8 +19,9 @@ const tame = (x, depth = 0) => x === null || typeof x === 'boolean' || (typeof x
 const list = (x) => Array.isArray(x) && x.length <= 20000, CHECK = {
   look: (x) => plain(x) && Object.keys(x).every((k) => ['race', 'features', 'wear', 'saber', 'held'].includes(k)) && RACES.has(x.race) && slots(x.features) && slots(x.wear) && slots(x.saber) && (x.held === null || x.held === 'saber' || whole(x.held)),
   store: (x) => plain(x) && whole(x.credits) && list(x.owned) && x.owned.every((id) => whole(id)) && tame(x),
+  classes: (x) => plain(x) && Object.keys(x).every((k) => ['active', 'xp', 'open', 'seen'].includes(k)) && !!classOf(x.active) && plain(x.xp) && Object.entries(x.xp).every(([id, n]) => !!classOf(id) && whole(n)) && list(x.open) && x.open.every(classOf) && plain(x.seen),
   wishList: (x) => list(x) && x.every((id) => whole(id)), recentGames: list, feed: list,
-  ...Object.fromEntries(['houses', 'titles', 'tournaments', 'emotes', 'likes', 'plays', 'highScores', 'stages', 'tdStages', 'sfMissions', 'duels', 'tdDeck'].map((k) => [k, plain])),
+  ...Object.fromEntries(['houses', 'titles', 'tournaments', 'emotes', 'likes', 'plays', 'highScores', 'stages', 'tdStages', 'sfMissions', 'duels', 'tdDeck', 'cards'].map((k) => [k, plain])),
 };
 
 const POST = {

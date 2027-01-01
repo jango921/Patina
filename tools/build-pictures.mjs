@@ -10,7 +10,7 @@ export function trimPictures() {
   const web = join(dirname(fileURLToPath(import.meta.url)), '..', 'web'), from = join(web, 'Runtime/Client/Resources/Images'), to = join(web, 'assets/ui/pictures');
   const stem = (f) => f.toLowerCase().replace(/^.*[\\/]/, '').replace(/\.\w+$/, '');
   const have = new Set(readdirSync(join(web, 'art/ui/sourceart')).map(stem));
-  const lines = (f) => readFileSync(join(from, f), 'utf8').split('\r\n').filter(Boolean);
+  const lines = (f) => readFileSync(join(from, f), 'utf8').split('\r\n').map((l) => l.trimEnd()).filter(Boolean);
   const images = lines('images.txt').filter((l) => l[0] === '#' || have.has(stem(l.split('^')[1] ?? '')));
   const ids = new Set(images.map((l) => l.split('^')[0]));
   const sets = lines('ImageSetMappings.txt').filter((l) => l[0] === '#' || ids.has(l.split('^')[2]));

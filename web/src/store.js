@@ -8,6 +8,7 @@ import { label, setText } from './text.js';
 import { windowSound } from './audio.js';
 import { canEquip, equip, isEquipped, itemOf, loadChoices, mannequin, setSaber, SLOT } from './looks.js';
 import { showcase } from './portrait.js';
+import { CLASSES, rankOfGear } from './ranks.js';
 
 const COINS = 1, SETS = 0, SINGLE_ITEMS = 1, START = 10000;
 let movie = null, opening = 0, stock = null, stockSets = {}, setPictures = {}, view = null, tell = () => {};
@@ -19,7 +20,7 @@ export const credits = () => mine.credits;
 // The deal board: twelve items at 40% off, different every day.
 function deals(all) {
   let n = Math.floor(Date.now() / 864e5) * 2654435761 >>> 0;
-  const out = [], from = Object.values(all).flatMap((c) => Object.values(c).flat());
+  const out = [], from = Object.values(all).flatMap((c) => Object.values(c).flat()).filter((x) => !isPrize(x[0]));
   while (out.length < 12) { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; const x = from[n % from.length]; if (!out.includes(x)) out.push(x); }
   return { "Today's Deals": out.map(([id, name, price]) => [id, name, Math.round(price * 0.6 / 5) * 5, price]) };
 }
@@ -33,6 +34,8 @@ const isOffhand = (id, set) => { const hilts = set.filter((x) => itemOf(x)?.slot
 const inSet = (id) => (view.allSets.find((x) => x[0] === Number(id))?.[2] ?? []);
 // Won, not sold: the trophy boxes of the tournaments (names and words: cwa.fandom.com). The shop shows them all the same.
 const PRIZES = Object.fromEntries([[2354, 'Attack Cruiser'], [2355, 'Republic Defender'], [2356, 'Starfighter']].map(([id, game]) => [id, { name: `${game} Trophy Box`, text: `Win a${/^A/.test(game) ? 'n' : ''} ${game} Trophy Box from a${/^A/.test(game) ? 'n' : ''} ${game} tournament!` }]));
+// The gear of the battle classes comes with their ranks (classes.js).
+for (const c of CLASSES) c.gear.forEach((id, i) => { PRIZES[id] = { get text() { return `Reach the rank ${label(c.ranks[rankOfGear(i) - 1])} in the ${label(c.name)} battle class to receive this.`; } }; });
 export const isPrize = (id) => id in PRIZES;
 // Hands over something won. once: only if the player has none.
 export function give(id, once = false) { mine = saved(); if (once && owns(id)) return; mine.owned.push(id); save(); }
@@ -165,6 +168,7 @@ function buy() {
 function buySet() {
   const set = chosenSet(); if (!set) return;
   const want = set[2].filter((id) => !isPrize(id) && (furniture.has(id) || !owns(id))), cost = want.reduce((n, id) => n + item(id)[2], 0);
+  if (!want.length && set[2].some((id) => isPrize(id) && !owns(id))) { windowSound('REFUSED'); return tell(PRIZES[set[2].find((id) => isPrize(id) && !owns(id))].text, true); }
   if (!want.length || cost > mine.credits) { windowSound('REFUSED'); return tell(want.length ? label(16821) : label(60273), true); }
   mine = saved(); mine.credits -= cost; mine.owned.push(...want); save(); refresh(); windowSound('UI_MENU_PURCHASE');
   tell(`Bought: ${set[1]}`);

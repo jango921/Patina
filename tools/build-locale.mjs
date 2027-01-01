@@ -1,9 +1,10 @@
 // Decodes the game's own text file (client_original/locale/en_us_data.dat) into client_original/decoded/texts.json:
 // { ids: { textId: text }, names: { ui_name: textId } }. A line is <hash>\t<kind>\t<text>, where the hash is Jenkins' lookup2 of
 // "Global.Text.<id>"; the names come from CodeStringMappings.txt. The texts the page needs go to web/assets/ui/texts.js: those with a name
-// (but the card game's) and the numbers named in web/src/text.js.
+// (but the card game's) and the numbers named in web/src/text.js and web/src/ranks.js.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { words } from './currency.mjs';
+import { RANK_TEXTS } from '../web/src/ranks.js';
 const root = new URL('..', import.meta.url).pathname, C = root + 'client_original/';
 
 export function lookup2(key, seed = 0) {
@@ -31,7 +32,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   mkdirSync(C + 'decoded', { recursive: true }); writeFileSync(C + 'decoded/texts.json', JSON.stringify({ ids, names }, null, 1));
   const numbers = [...readFileSync(root + 'web/src/text.js', 'utf8').matchAll(/`([^`]*)`/g)].flatMap((m) => m[1].match(/(?<!\S)\d+(?!\S)/g) ?? []), page = {};
   for (const [n, id] of Object.entries(names)) if (id in ids && (!n.startsWith('Tcg_') || /^Tcg_(Filter\.PowerTextBox|Event\.WaitingText)$/.test(n))) page[n] = words(n, ids[id]);
-  for (const n of numbers) if (n in ids) page[n] = words(n, ids[n]); else console.log('no text', n);
+  for (const n of [...numbers, ...RANK_TEXTS]) if (n in ids) page[n] = words(n, ids[n]); else console.log('no text', n);
   writeFileSync(root + 'web/assets/ui/texts.js', '// made by tools/build-locale.mjs\nexport default ' + JSON.stringify(page, null, 1) + ';\n');
   const v = Object.values(names); console.log(`${total} texts, ${byHash.size} without an id; ${v.filter((i) => i in ids).length} of ${v.length} names have a text`);
 }

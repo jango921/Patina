@@ -129,7 +129,8 @@ export class Clip extends Node {
     for (const [d, w] of [...want].sort((a, b) => a[1].at - b[1].at)) { const k = this.at(d); if (k) this.apply(k, back ? { m: ONE, cx: null, filters: [], blend: 1, ...w.up } : w.up); else if (!w.keep) this.fresh({ ...w.up, id: w.op.id }, d, w.at); }
     this.actions(f);
   }
-  goto(f, play) { if (play !== null) this.playing = play; let n = typeof f === 'string' ? this.label(f) ?? (/^\d+$/.test(f) ? +f : undefined) : Math.trunc(f); if (n >= 1) this.move(n); }
+  // a name the clip does not have changes nothing, not even whether it plays
+  goto(f, play) { let n = typeof f === 'string' ? this.label(f) ?? (/^\d+$/.test(f) ? +f : undefined) : Math.trunc(f); if (n === undefined) return; if (play !== null) this.playing = play; if (n >= 1) this.move(n); }
   play() { this.playing = true; } stop() { this.playing = false; } nextFrame() { this.playing = false; if (this.frame < this.total) this.move(this.frame + 1); } prevFrame() { this.playing = false; if (this.frame > 1) this.move(this.frame - 1); }
 
   // ---- events ----
@@ -214,7 +215,7 @@ export function createClasses(player) {
   const FMT = { size: ['size', num, (v) => v], color: ['color', (v) => rgb(num(v)), hex], bold: ['b', (v) => (bool(v) ? 1 : 0), Boolean], italic: ['i', (v) => (bool(v) ? 1 : 0), Boolean], underline: ['u', (v) => (bool(v) ? 1 : 0), Boolean], align: ['align', (v) => Math.max(['left', 'right', 'center', 'justify'].indexOf(str(v)), 0), (v) => ['left', 'right', 'center', 'justify'][v]], leading: ['lead', num, (v) => v], leftMargin: ['ml', num, (v) => v], rightMargin: ['mr', num, (v) => v], letterSpacing: ['sp', num, (v) => v], url: ['url', str, (v) => v] };
   const style = (f) => { const s = {}; for (const [n, [k, to]] of Object.entries(FMT)) if (f?.[n] !== undefined && f[n] !== null) s[k] = to(f[n]); return s; };
   const TFm = cls('TextFormat', function (font, size, color, bold, italic, underline, url, target, align, ml, mr, indent, leading) { const a = { font, size, color, bold, italic, underline, url, target, align, leftMargin: ml, rightMargin: mr, indent, leading }; for (const n of Object.keys(a)) this[n] = a[n] === undefined ? null : a[n]; },
-    { getTextExtent(s, w) { const r = layout([[str(s), { size: 12, color: [0, 0, 0, 1], ...style(this) }]], player.font, { wide: num(w) || 0, wrap: w !== undefined, multi: 1, base: { size: 12, color: [0, 0, 0, 1] } }), o = make(), l = r.lines[0]; o.width = r.w; o.height = r.h; o.textFieldWidth = r.w + 4; o.textFieldHeight = r.h + 4; o.ascent = l.asc; o.descent = l.desc; return o; } });
+    { getTextExtent(s, w) { const r = layout([[str(s), { size: 12, color: [0, 0, 0, 1], ...style(this) }]], player.font, { wide: num(w) || 0, wrap: w !== undefined, multi: 1, base: { size: 12, color: [0, 0, 0, 1] } }), o = make(), l = r.lines[0]; const t = (v) => Math.floor(v * 20 + 1e-6) / 20;      /* in twips, as the fields are measured: or a line does not fit its own field */ o.width = t(r.w); o.height = t(r.h); o.textFieldWidth = o.width + 4; o.textFieldHeight = o.height + 4; o.ascent = l.asc; o.descent = l.desc; return o; } });
   const format = (s) => { const o = make(TFm.prototype); o.font = '$MainFont'; for (const [n, [k, , from]] of Object.entries(FMT)) o[n] = s[k] === undefined ? (n === 'bold' || n === 'italic' || n === 'underline' ? false : n === 'url' ? '' : null) : from(s[k]); return o; };
   const TF = cls('TextField', function () {}, {
     setTextFormat(a, b, c) { const k = N(this); if (!k) return; const f = c ?? b ?? a, n = k.plain.length, i = f === a ? 0 : I(a), j = f === a ? n : f === b ? i + 1 : I(b), s = style(f); k.put(join(cut(k.runs, 0, i), cut(k.runs, i, j).map(([t, g]) => [t, { ...g, ...s }]), cut(k.runs, j, n))); if (!n) k.base = { ...k.base, ...s }; },

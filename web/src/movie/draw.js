@@ -53,7 +53,9 @@ export class Draw {
     let to = 0; const grid = k.def.grid, t = grid && k.turn(), nine = grid && (Math.abs(t.sx - 100) > 0.5 || Math.abs(t.sy - 100) > 0.5) ? { grid, sx: Math.abs(t.sx / 100) || 1, sy: Math.abs(t.sy / 100) || 1, b: k.bounds() } : null;
     for (const c of k.kids) {
       if (to && c.depth > to) { g.restore(); to = 0; } if (c.clipTo) { if (to) g.restore(); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clip(this.outline(c, mul(m, c.m))); to = c.clipTo; continue; }
-      if (nine && c.kind === 'shape' && c.visible && !c.m[1] && !c.m[2] && !c.maskFor) this.shape(g, this.nine(c, nine), c.movie, m, blendCx(cx, c.cx)); else this.node(g, c, mul(m, nine && c.kind === 'clip' ? this.within(c, nine) : c.m), cx);
+      const in_ = nine && this.wrapped(c, nine);
+      if (in_) this.shape(g, this.nine(in_, nine, mul(c.m, in_.m)), in_.movie, m, blendCx(blendCx(cx, c.cx), in_.cx));
+      else if (nine && c.kind === 'shape' && c.visible && !c.m[1] && !c.m[2] && !c.maskFor) this.shape(g, this.nine(c, nine), c.movie, m, blendCx(cx, c.cx)); else this.node(g, c, mul(m, nine && c.kind === 'clip' ? this.within(c, nine) : c.m), cx);
     } if (to) g.restore();
   }
   outline(k, m, out = new Path2D()) {
@@ -81,13 +83,18 @@ export class Draw {
     const X = along(b[0], b[1], grid[0], grid[1], sx).f, Y = along(b[2], b[3], grid[2], grid[3], sy).f, x = X(e[0]), y = Y(e[2]), zx = (X(e[1]) - x) / (e[1] - e[0]), zy = (Y(e[3]) - y) / (e[3] - e[2]);
     return mul([zx, 0, 0, zy, x - e[0] * zx, y - e[2] * zy], c.m);
   }
+  // The picture of such a part may lie in a clip of its own that holds nothing else, like that of the scroll bars' handle: the grid counts for it all the same.
+  wrapped(c, nine) {
+    if (c.kind !== 'clip' || !c.visible || c.maskFor || c.mask || c.filters || MIX[c.blend] || c.art || c.picture || c.def.grid || c.kids?.length !== 1) return null;
+    const k = c.kids[0]; return k.kind === 'shape' && k.visible && !k.maskFor && !k.clipTo && !c.m[1] && !c.m[2] && !k.m[1] && !k.m[2] && c.m[0] * k.m[0] > 0 && c.m[3] * k.m[3] > 0 && this.within(c, nine) === c.m ? k : null;
+  }
   // Parts marked with a "scaling grid": the ends keep their size and only the middle stretches.
-  nine(k, { grid, sx, sy, b }) {
-    const s = k.look, key = [k.def.id, k.ratio, sx.toFixed(4), sy.toFixed(4), b, k.m].join(); if (k.nineKey === key) return k.nineLook;
-    const X = along(b[0], b[1], grid[0], grid[1], sx), Y = along(b[2], b[3], grid[2], grid[3], sy), px = (x) => X.f(x * k.m[0] + k.m[4]), py = (y) => Y.f(y * k.m[3] + k.m[5]), fills = [];
+  nine(k, { grid, sx, sy, b }, m = k.m) {
+    const s = k.look, key = [k.def.id, k.ratio, sx.toFixed(4), sy.toFixed(4), b, m].join(); if (k.nineKey === key) return k.nineLook;
+    const X = along(b[0], b[1], grid[0], grid[1], sx), Y = along(b[2], b[3], grid[2], grid[3], sy), px = (x) => X.f(x * m[0] + m[4]), py = (y) => Y.f(y * m[3] + m[5]), fills = [];
     const line = (r0, r1, cuts, a, o) => { const l = [r0, ...cuts.map((c) => (c - o) / a).filter((c) => c > r0 && c < r1), r1]; return l.slice(1).map((v, i) => [l[i], v]); };
     for (const f of s.fills) {
-      if (f.b !== undefined && f.rect && !f.m[1] && !f.m[2] && !f.rep) { for (const [y0, y1] of line(f.rect[2], f.rect[3], Y.cuts, k.m[3], k.m[5])) for (const [x0, x1] of line(f.rect[0], f.rect[1], X.cuts, k.m[0], k.m[4])) { const q = [px(x0), px(x1), py(y0), py(y1)]; let a = (q[1] - q[0]) / (x1 - x0), d = (q[3] - q[2]) / (y1 - y0), ox = x0, oy = y0;
+      if (f.b !== undefined && f.rect && !f.m[1] && !f.m[2] && !f.rep) { for (const [y0, y1] of line(f.rect[2], f.rect[3], Y.cuts, m[3], m[5])) for (const [x0, x1] of line(f.rect[0], f.rect[1], X.cuts, m[0], m[4])) { const q = [px(x0), px(x1), py(y0), py(y1)]; let a = (q[1] - q[0]) / (x1 - x0), d = (q[3] - q[2]) / (y1 - y0), ox = x0, oy = y0;
         // a middle squeezed to a sliver: shows a piece of it at its own size, as shrinking it that much smears the edge lines away
         const w = 1 / sx, h = 1 / sy; if (a > 0 && a < w * 0.5) { ox = (x0 + x1 - (q[1] - q[0]) / w) / 2; a = w; } if (d > 0 && d < h * 0.5) { oy = (y0 + y1 - (q[3] - q[2]) / h) / 2; d = h; }
         if (a > 0 && d > 0) fills.push({ b: f.b, m: [f.m[0] * a, 0, 0, f.m[3] * d, q[0] + (f.m[4] - ox) * a, q[2] + (f.m[5] - oy) * d], rect: q, cut: [x0 > f.rect[0], x1 < f.rect[1], y0 > f.rect[2], y1 < f.rect[3]] }); } }

@@ -1,6 +1,7 @@
 // npm run test:rooms : players in the same room see each other, and nobody can do more than play. Uses the test database.
 import { accounts, collection, done, line, serve, state, wait, wipe } from './players.mjs';
 import { readState } from '../web/src/wire.js';
+import { LAST_TITLE } from '../web/src/ranks.js';
 const PORT = 8092; let good = 0, bad = 0;
 const is = (what, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) good++; else { bad++; console.log('WRONG', what, JSON.stringify(a), 'should be', JSON.stringify(b)); } };
 await wipe(); const server = await serve(PORT);
@@ -25,6 +26,9 @@ try {
   is('saved', await save(0, { look: { race: 'Zabrak', features: {}, wear: { 3: 480 }, saber: {}, held: null } }), 200); is('title', await save(0, { titles: { on: 1, owned: [1] } }), 200); is('refused', await save(0, { look: { race: 'Hutt' } }), 400);
   await fetch(`http://127.0.0.1:${PORT}/api/auth/gender`, { method: 'POST', headers: { Origin: `http://localhost:${PORT}`, Cookie: `cwa=${A[0].token}`, 'Content-Type': 'application/json' }, body: '{"gender":"female"}' }); await wait(60);
   const l = b.of('looks'); is('new looks', [l.length, l[0]?.look.race, l[1]?.title, l[2]?.gender], [3, 'Zabrak', 1, 'female']); a.say({ t: 'looks', id: 2, look: {} }); await wait(40); is('not through the line', b.of('looks').length, 3);
+  // battle classes: their titles go with the character, and choosing one is seen
+  a.say({ t: 'emote', name: 'ClassChange' }); is('title of a class', await save(0, { titles: { on: 32, owned: [] } }), 200); await wait(60); is('class seen', [b.of('emote').at(-1).name, b.of('looks').at(-1).title], ['ClassChange', 32]);
+  await save(0, { titles: { on: LAST_TITLE + 1, owned: [] } }); await wait(60); is('no such title', b.of('looks').at(-1).title, 0);
   // the role: only from the database
   is('no role by saving', [await save(1, { role: 'admin' }), await save(1, { look: { race: 'Human', features: {}, wear: {}, saber: {}, held: null, role: 'admin' } })], [400, 400]); b.say({ t: 'role', role: 'admin' });
   await collection('users').updateOne({ _id: A[48]._id }, { $set: { role: 'admin' } }); const boss = await join(48); await wait(80); is('administrator', [b.of('in').at(-1).who.role, boss.of('room')[0].who.filter((w) => w.role).length], ['admin', 0]); boss.ws.close(); await wait(40);

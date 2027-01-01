@@ -11,11 +11,11 @@ import { loadCharacter } from './character.js';
 import { openStore } from './store.js';
 import { HOUSE_PAGE, ask, closeMenu, createHud, howTo, showPrompt } from './hud.js';
 import { sayError } from './messages.js';
-import { finishStage, gameTitle, launchGroup, openStages, whenStage, finishMission, openMissions, whenMission, backTo, endPlay, finishDuel, openDuelStages, whenDuelStage } from './games.js';
+import { finishStage, gameTitle, launchGroup, openStages, whenStage, finishMission, openMissions, whenMission, backTo, endPlay, finishDuel, openDuelStages, whenDuelStage, finishCards, openCardStages, whenCardStage } from './games.js';
 import { readWindows, anyOpen, closeWindow, gameOpen, isOpen, openWindow } from './windows.js';
 import { onSetting, settings } from './settings.js';
 import { takePortrait } from './portrait.js';
-import { attack, ceaseFire, dressAvatar, onLook, readySabers, updateLook } from './looks.js';
+import { attack, blow, ceaseFire, dressAvatar, onLook, readySabers, updateLook } from './looks.js';
 import { createChat, heard, heardSoFar, recallAll, stopTyping, typing } from './chat.js';
 import { onChange } from './live.js';
 import { floorUnder } from './path.js';
@@ -29,7 +29,8 @@ import { clearPeople, fillRoom, marker, movingProp, people, playerTag, HIGHER, N
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Lift, Lifts } from './lift.js';
 import { Flybys } from './flybys.js';
-import { breathe, buildOctree, warmUp } from './slowly.js';
+import { breathe, buildOctree, patchTree, warmUp } from './slowly.js';
+import { isWorld, openGalaxyMap, talkToBreaker, worldHooks } from './worlds.js';
 import { boundsOf, clickHouse, crowd, editing, enterHouse, flying, houseHooks, keepIn, leaveHouse, lotOf, lotSky, ownerPanel, updateHouse } from './house.js';
 import { createOthers, whenDuel } from './others.js';
 import { closeScreens, pauseScreens, updateScreens } from './screens.js';
@@ -150,7 +151,7 @@ const STAR_TYPER = 19;
 const ROOM_NAMES = { Veranda: 'Veranda', Hallway: 'Main Hall', Archives: 'Archives', Workshop: 'Workshop', Lounge: 'Lounge', Hangar: 'Hangar',
   WarRoom: 'War Room', TrainingRoom: 'Training Room', LightsaberConstruction: 'Lightsaber Chamber', Club: "Officers' Club" };
 
-let others = null, fountain = null, room = null, doors = [], busy = true;
+let others = null, fountain = null, room = null, battle = null, doors = [], busy = true;
 
 // Repeated props share geometry but not materials (each may be set up differently).
 function cloneModel(model) {
@@ -164,10 +165,10 @@ const paint = () => new Promise(r => { requestAnimationFrame(() => setTimeout(r)
 // Load a room's models and collision, replacing the current one.
 async function buildRoom(id) {
   setBar(0);
-  const manifest = await (await fetch(lotOf(id) ? `./assets/housing/${lotOf(id)}.scene.json` : id === 'Veranda' ? './assets/veranda.scene.json' : `./assets/rooms/${id}.scene.json`)).json();
-  const all = manifest.pieces ?? [...manifest.structure, ...manifest.props];
+  const manifest = await (await fetch(lotOf(id) ? `./assets/housing/${lotOf(id)}.scene.json` : isWorld(id) ? `./assets/worlds/${id}.scene.json` : id === 'Veranda' ? './assets/veranda.scene.json' : `./assets/rooms/${id}.scene.json`)).json();
+  const all = manifest.pieces ?? [...manifest.structure, ...manifest.props], { world: planet } = manifest, outdoors = manifest.lot ?? planet;
 
-  leaveHouse(); fountain?.dispose(); fountain = null; room?.flybys?.dispose(); if (room) room.flybys = null;
+  battle?.close(); battle = null; leaveHouse(); fountain?.dispose(); fountain = null; room?.flybys?.dispose(); if (room) room.flybys = null;
   interactables.length = 0;
   closeScreens(); ceaseFire(); clearEffects(); clearPeople();
   for (const piece of [...world.children]) {
@@ -181,7 +182,7 @@ async function buildRoom(id) {
 
   sky ??= await buildSky(scene, (manifest.sky ?? (await (await fetch('./assets/veranda.scene.json')).json()).sky), renderer);
   sky.setIndoor(manifest.light?.sky); sky.setShadows(SHADOWS[settings.shadows]);
-  sky.setAround(manifest.lot ? lotSky(manifest.light.sky, manifest.light.sky.mesh && await loadGlb('./assets/glb/' + manifest.light.sky.mesh).catch(() => null)) : null);
+  sky.setAround(outdoors ? lotSky(manifest.light.sky, manifest.light.sky.mesh && await loadGlb('./assets/glb/' + manifest.light.sky.mesh).catch(() => null)) : null);
   exposure = renderer.toneMappingExposure; setExposure();
   bloom = manifest.indoor ? 0.15 + 0.17 * manifest.light.sky.bloom : 0.28; post?.setBloom(bloom);
   await setRoomLight(manifest.light ?? { lamps: await (await fetch('./assets/rooms/veranda.lamps.json')).json() });
@@ -199,7 +200,7 @@ async function buildRoom(id) {
   const effects = [];
   let placed = 0;
   const crowds = new Map();                               // on a lot, what stands there often is drawn together
-  if (manifest.lot) for (const m of all) if (m.position && !m.effects && m.name !== manifest.lot.ship && !models.get(m.glb)?.userData.clips?.length) (crowds.get(m.glb) ?? crowds.set(m.glb, []).get(m.glb)).push(m);
+  if (outdoors) for (const m of all) if (m.position && !m.effects && !m.opens && m.name !== outdoors.ship && !models.get(m.glb)?.userData.clips?.length) (crowds.get(m.glb) ?? crowds.set(m.glb, []).get(m.glb)).push(m);
   for (const [g, places] of crowds) if (models.get(g)) { crowd(models.get(g), places, world); if (++placed % 6 === 0) await breathe(); }
   for (const meta of all) {
     if (crowds.get(meta.glb)?.includes(meta)) continue;
@@ -214,7 +215,7 @@ async function buildRoom(id) {
     const shopKey = Object.keys(SHOPS).find(k => meta.name === 'JediTemple_Veranda_' + k);
     const game = meta.game ?? ARCADE[/_Arcade_(\w+)$/.exec(meta.name)?.[1]];
     if (meta.game === STAR_TYPER) { const s = marker('minigame_logo_startyper_128.dds', 0.8); s.position.set(...meta.position); s.position.y += meta.bbox[4] * meta.scale + 0.6; world.add(s); }
-    const it = manifest.lot && meta.name === manifest.lot.ship ? { label: 'leave', title: 'Leave House', run: () => { if (!editing()) enterRoom('Veranda'); } }      // in Oxide, too, the way out
+    const it = meta.opens ? { label: 'open', title: 'Galaxy Map', run: openGalaxyMap } : manifest.lot && meta.name === manifest.lot.ship ? { label: 'leave', title: 'Leave House', run: () => { if (!editing()) enterRoom('Veranda'); } }      // in Oxide, too, the way out
       : shopKey ? { label: 'open', title: SHOPS[shopKey] === 'Deals' ? 'Daily Deals' : SHOPS[shopKey], run: () => openStore(shopKey && SHOPS[shopKey]) }
       : game ? { label: 'play', title: gameTitle(game), run: () => launchGroup(game) } : null;
     if (it) piece.traverse(o => { if (o.isMesh) interactables.push({ mesh: o, ...it }); });
@@ -222,17 +223,19 @@ async function buildRoom(id) {
 
   await new Promise(r => setTimeout(r, 30));
   // Everything solid collides; skip the distant city, foliage, lights and water.
-  const solid = new THREE.Group();
+  const solid = new THREE.Group(), things = [];
   world.updateMatrixWorld(true);
   if (manifest.lot && manifest.light.sky.sun.low) world.traverse((o) => { o.castShadow = false; });
-  if (manifest.lot) solidLot(solid, all, models, boundsOf(manifest.lot, manifest.spawn.position));
+  if (planet) solidWorld(things, all, models);
+  else if (manifest.lot) solidLot(solid, all, models, boundsOf(manifest.lot, manifest.spawn.position));
   else for (const piece of world.children) {
     if (/^Coruscant_|Facade|Plants?_?\d|Lights$|Waterfall|LightRay|Glow|Hologram|_Fan$|_Water$|_Buckets$/i.test(piece.name)) continue;
     piece.traverse(o => { if (o.isMesh) {
       const m = new THREE.Mesh(o.geometry); m.applyMatrix4(o.matrixWorld); solid.add(m);
     } });
   }
-  if (manifest.indoor) {                                // shadows span everything but the city
+  if (planet) shadeAround(new THREE.Vector3(...manifest.spawn.position), true);
+  else if (manifest.indoor) {                                // shadows span everything but the city
     const box = new THREE.Box3();
     if (manifest.lot) { const { area: [x0, z0, x1, z1], level } = manifest.lot; box.set(new THREE.Vector3(x0 - 10, level - 3, z0 - 10), new THREE.Vector3(x1 + 10, level + 20, z1 + 10)); }
     else for (const p of world.children) if (!/^Coruscant_|Facade|_Buckets$/.test(p.name)) box.expandByObject(p);
@@ -243,20 +246,22 @@ async function buildRoom(id) {
     const slab = new THREE.Mesh(new THREE.BoxGeometry(3.6, 5, 0.3)); slab.position.set(x, y + 2.5, z); slab.rotation.y = yaw; slab.updateMatrixWorld();
     const m = new THREE.Mesh(slab.geometry); m.applyMatrix4(slab.matrixWorld); solid.add(m);
   }
-  const octree = await buildOctree(solid);
+  const octree = planet ? await patchTree(things) : await buildOctree(solid);
+  if (planet) { const [x, , z] = manifest.spawn.position; for (let n = 0; octree.prepare({ x, z }, 60); n++) await breathe(); }
   // Only now: flames and steam must not end up in the walls.
   for (const [piece, e] of effects) addEffect(piece, e).catch(err => console.warn('effect', e.file, err));
   doors = (manifest.doors ?? []).map(d => placeDoor(d, octree)).filter(Boolean);
   if (id === 'Veranda') fountain = new Fountain(world);
   let lift = null;
   if (manifest.lifts) lift = octree.lift = new Lifts(await Promise.all(manifest.lifts.map(async (l) => new Lift(addPiece(await loadGlb('./assets/glb/' + l.glb), { name: l.name }, true), l))));
-  octree.walls = id === 'Veranda' ? await (await fetch('./assets/rooms/veranda.walls.json')).json() : manifest.walls;
+  octree.walls = planet ? edges(planet) : id === 'Veranda' ? await (await fetch('./assets/rooms/veranda.walls.json')).json() : manifest.walls;
   const flybys = manifest.flybys ? await Flybys.create(manifest.flybys, async (d) => { const m = await loadGlb('./assets/glb/' + d.glb); m.name = d.name; applyTextures(m, { indoor: true }); m.traverse((o) => { o.frustumCulled = false; }); return m; }, world) : null;
   room = { id, manifest, octree, lift, flybys }; audioRoom(id); voicesFor(id); hush();
   if (manifest.lot) await enterHouse(lotOf(id), manifest, octree, world);
+  if (planet) battle = await (await import('./combat/battle.js')).createBattle({ room, scene, player, camera });
   await fillRoom(id, octree, scene);
-  // Sent one to the Galaxy Map and its battles, which were on the game servers
-  for (const p of people()) if (p.name === 'CaptainBreaker') p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'talk', title: 'Captain Breaker', run: () => { if (sayNow(p, 'BREAKER_WP_TRANSPORT_01')) sayError('The battles of the Galaxy Map were on the game servers, which have closed.'); } }); });
+  // Sends one to the Galaxy Map
+  for (const p of people()) if (p.name === 'CaptainBreaker') p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'talk', title: 'Captain Breaker', run: () => { hush(); talkToBreaker(); } }); });
   for (const p of people()) if (p.name === 'KitFisto') p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'talk', title: 'Speeder Bike Racing', run: () => { if (sayNow(p, 'Fisto_SB_Intro')) sayError('Speeder Bike Racing is not built yet.'); } }); });
   for (const p of people()) if (p.shop) p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'open', title: SHOPS[p.shop], run: () => openStore(SHOPS[p.shop]) }); });
 }
@@ -269,6 +274,27 @@ function solidLot(solid, all, models, [x0, z0, x1, z1]) {
     at.position.set(...(p.position ?? [0, 0, 0])); at.rotation.set(...(p.rotation ?? [0, 0, 0]), 'YXZ'); at.scale.setScalar(p.scale ?? 1); at.updateMatrixWorld(true); model.position.set(0, 0, 0); model.updateMatrixWorld(true);
     model.traverse((o) => { if (!o.isMesh) return; const m = new THREE.Mesh(o.geometry); m.applyMatrix4(o.matrixWorld); m.applyMatrix4(at.matrixWorld); if (box.setFromObject(m).intersectsBox(near)) solid.add(m); });
   }
+}
+
+// ---- a planet ---- as above, but everywhere: what is solid is only looked at near the player (slowly.js)
+function solidWorld(things, all, models) {
+  const at = new THREE.Object3D(); at.rotation.order = 'YXZ';
+  for (const p of all) {
+    const model = models.get(p.glb); if (!model || /Grass|Plant_|Sprout|Foliage|Tentacles|Hologram|GalaxyMap|_FX$/i.test(p.name)) continue;
+    at.position.set(...(p.position ?? [0, 0, 0])); at.rotation.set(...(p.rotation ?? [0, 0, 0]), 'YXZ'); at.scale.setScalar(p.scale ?? 1); at.updateMatrixWorld(true); model.position.set(0, 0, 0); model.updateMatrixWorld(true);
+    model.traverse((o) => { if (o.isMesh) things.push({ mesh: o, matrix: at.matrixWorld.clone().multiply(o.matrixWorld) }); });
+  }
+}
+// Nobody walks off its edge.
+const edges = ({ x: [x0, x1], z: [z0, z1] }) => [[x0 + 3, z0 + 3, x1 - 3, z0 + 3], [x1 - 3, z0 + 3, x1 - 3, z1 - 3], [x1 - 3, z1 - 3, x0 + 3, z1 - 3], [x0 + 3, z1 - 3, x0 + 3, z0 + 3]].map((w) => [...w, -1e3, 1e3]);
+// The shadows go along with him, and what the haze hides is not drawn.
+const shaded = new THREE.Vector3(), SHADE = 45; let looked = 0;
+function shadeAround(at, now = false) {
+  if (!now && at.distanceToSquared(shaded) < 12 * 12) return; shaded.copy(at); sky.fit(new THREE.Box3(at.clone().addScalar(-SHADE), at.clone().addScalar(SHADE)));
+}
+function updateWorld(dt) {
+  const feet = player.feet; shadeAround(feet); room.octree.prepare(feet, 50); if ((looked -= dt) > 0) return; looked = 0.3; const far = scene.fog.far + 20;
+  for (const o of world.children) if (o.isInstancedMesh && o.boundingSphere) o.visible = o.boundingSphere.center.distanceTo(camera.position) - o.boundingSphere.radius < far;
 }
 
 // Work out which side of a door is the room, and where to stand when arriving through it.
@@ -326,6 +352,7 @@ async function enterRoom(id, from = null, nth = 0) {
     const back = doors.filter(d => d.to === from), door = back[Math.min(nth, back.length - 1)] ?? (id === 'Veranda' ? null : doors[0]);
     const sp = room.manifest.spawn?.position;
     if (door) player.enter(room.octree, door.feet, Math.atan2(-door.normal.x, -door.normal.z), room.manifest.indoor, Math.min(...doors.map((d) => d.feet[1])));
+    else if (battle) { battle.home(); updateWorld(1); }
     else player.enter(room.octree, [sp[0], sp[1] - 1.6, sp[2]], room.manifest.lot ? room.manifest.spawn.yaw : 0, !!room.manifest.lot);
     comeBack();
     if (room.manifest.lot) await hudReady.then(ownerPanel).catch((e) => console.warn('house panel', e));
@@ -401,6 +428,29 @@ async function closeDuel() { closeDefense(); await setRoomLight(await roomLamps(
 async function leaveDuel() { endPlay(); await closeDuel(); closeWindow('gameend'); openDuelStages(); }
 whenDuelStage(openDuel);
 
+// ---- Card Assault ---- flat, over the room (src/cards/)
+async function openCardGame(stage) {
+  if (busy || defense) return;
+  busy = true; player.enabled = false; player.keys.clear(); showPrompt('');
+  await startLoading();
+  try {
+    const { createCards } = await import('./cards/game.js');
+    document.body.classList.add('td');
+    defense = await createCards({ stage, name: NAME, portrait: fetch('imgps://me').then((r) => r.blob()).then((b) => URL.createObjectURL(b)).catch(() => null), onExit: leaveCards,
+      onEnd: (r) => (stage.lesson ? leaveCards() : finishCards(stage, r, { again: () => defense.act.restart(), leave: leaveCards })) });
+    await finishLoading();
+  } catch (e) { console.error('card game failed', e); defense?.dispose(); defense = null; busy = false; document.body.classList.remove('td'); document.querySelectorAll('.tdhud').forEach((x) => x.remove()); }
+  stopLoading(); if (defense) hushRoom(true);
+}
+const leaveCards = () => { endPlay(); closeDefense(); closeWindow('gameend'); openCardStages(); };
+whenCardStage(openCardGame);
+
+// Slot 1: the attack with what is in his hand.
+function strike() {
+  if (busy || defense || player.fly || battle?.down) return;
+  const n = attack(); if (n >= 0) { others.tell({ t: 'attack', n }); battle?.strike(blow()); }
+}
+
 async function boot() {
   startLoading();                                       // the loading screen comes up while the first models load
   let avatar = null;
@@ -416,15 +466,17 @@ async function boot() {
   onLook(() => takePortrait(avatar).then(() => hud?.send('playerPanel', 'updatePlayerName', NAME)));   // makes the panel fetch the picture again
   const pick = setupPicking(player);
   hudEl.hidden = false;                                   // it has to be laid out to load; the loading screen is over it
-  hudReady = loadingReady.then(() => createHud(pick, (view) => player.present(view), (name) => { player.avatar.emote?.(name); others.tell({ t: 'emote', name }); }, (slot) => { if (slot === 0 && !busy && !defense && !player.fly) { const n = attack(); if (n >= 0) others.tell({ t: 'attack', n }); } })).then((h) => { hud = h; }, (e) => console.warn('HUD failed', e));
+  hudReady = loadingReady.then(() => createHud(pick, (view) => player.present(view), (name) => { player.avatar.emote?.(name); others.tell({ t: 'emote', name }); }, (slot) => { if (slot === 0) strike(); })).then((h) => { hud = h; }, (e) => console.warn('HUD failed', e));
   hudReady.then(() => createChat(() => !busy && !anyOpen(), (v) => { v.copy(myName.position).y += (NAME_LINE / 2 + HIGHER(ROLE)) * nameSize; })).then(() => createBubbles(scene)).catch((e) => console.warn('chat failed', e));
   windowsReady = Promise.all([hudReady.then(readWindows), readySabers().then((g) => (renderer.extensions.has('KHR_parallel_shader_compile') ? renderer.compileAsync(g, camera, scene) : void renderer.compile(g, camera, scene)))]).catch((e) => console.warn('getting ready failed', e));
   houseHooks({ load: loadGlb, ask: sayError, settings: () => hud?.openOptions(HOUSE_PAGE), howTo, camera, player, menus: closeMenu, askFirst: (text, yes) => ask(text, { yes }), go: (to) => { if (!busy && !defense) enterRoom(to).catch((e) => { console.error(e); return enterRoom('Veranda'); }); } });
+  worldHooks({ room: () => room, go: (to) => { if (!busy && !defense) enterRoom(to).catch((e) => { console.error(e); return enterRoom('Veranda'); }); }, home: () => battle?.home(),
+    where: () => ({ x: player.feet.x, z: player.feet.z, heading: player.avatar.root.rotation.y + Math.PI }) });
   if (back) recallAll(back.log);
   const start = back?.room ?? qs.get('room');
-  await enterRoom(ROOM_NAMES[start] || lotOf(start) ? start : 'Veranda'); hudReady.then(settle);
+  await enterRoom(ROOM_NAMES[start] || isWorld(start) || lotOf(start) ? start : 'Veranda'); hudReady.then(settle);
 
-  window.cwa = { others, audioState, audioTap, player, sky, people, interactables, renderer, scene, camera, draw, THREE, enterRoom, get room() { return room; }, get doors() { return doors; }, get hud() { return hud; }, get busy() { return busy; }, openDefense, openFlight, openDuel, closeDefense, openStages, openMissions, get defense() { return defense; } };  // handy in the dev console
+  window.cwa = { others, audioState, audioTap, player, sky, people, interactables, renderer, scene, camera, draw, THREE, enterRoom, get room() { return room; }, get doors() { return doors; }, get battle() { return battle; }, openGalaxyMap, strike, get hud() { return hud; }, get busy() { return busy; }, openDefense, openFlight, openDuel, closeDefense, openStages, openMissions, get defense() { return defense; } };  // handy in the dev console
 
   // His own name keeps still and keeps its size on the screen, however near the camera is: it hangs on the height the view follows, which
   // stairs do not shake, and grows with the distance. Its lower edge stays where it is, just over the head.
@@ -443,10 +495,11 @@ async function boot() {
     if (defense) return defense.update(dt);
     if (busy) return;                                   // between rooms
     const windows = anyOpen(), game = gameOpen();
-    player.enabled = !windows && !typing(); player.fly = flying(); pauseScreens(windows); hushRoom(game);
+    player.enabled = !windows && !typing() && !battle?.down; player.fly = flying(); pauseScreens(windows); hushRoom(game);
     if (game) return;                                   // the minigame covers the room
     room.lift?.update(dt, player.feet); room.flybys?.update(dt);
-    player.update(dt); updateLook(dt); pushOut(player); keepIn(player); updateHouse(); others.update(dt, windows);
+    if (battle) updateWorld(dt);
+    player.update(dt); updateLook(dt); battle?.update(dt); pushOut(player); keepIn(player); updateHouse(); others.update(dt, windows);
     sky.update(dt, camera);
     updatePeople(dt, camera, others.list.map((o) => o.at)); updateEffects(dt, camera.position, room?.octree);
     fountain?.update(dt);
@@ -472,7 +525,7 @@ function setupPicking(player) {
   const target = () => {
     ray.setFromCamera(at, camera);
     const hit = ray.intersectObjects(interactables.map((i) => i.mesh), false)[0];
-    return hit && hit.point.distanceTo(player.feet) < (room.id === 'Veranda' || room.manifest.lot ? 25 : 7) ? interactables.find((i) => i.mesh === hit.object) : null;
+    return hit && hit.point.distanceTo(player.feet) < (room.id === 'Veranda' || room.manifest.lot || battle ? 25 : 7) ? interactables.find((i) => i.mesh === hit.object) : null;
   };
   addEventListener('pointermove', (e) => { over = e.target === dom; if (over) point(e); });
   dom.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; down = e.button === 0; });
@@ -485,6 +538,7 @@ function setupPicking(player) {
     if (clickHouse(e)) return;
     const it = target();
     if (it) return void it.run();
+    if (battle?.click(ray.ray)) return void strike();
     const met = poke(ray.ray, player.feet, room.octree.rayIntersect(ray.ray)?.distance ?? Infinity); if (met) return void others.tell({ t: 'poke', n: met.slot });
     if (settings.clickToMove) {
       const hit = room.octree.rayIntersect(ray.ray), pad = room.lift?.hit(ray.ray);

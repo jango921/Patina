@@ -12,7 +12,7 @@ import { setClock } from './shared.js';
 import { lineBegun, onLine } from './voices.js';
 import { heard, onSay } from './chat.js';
 import { speak } from './bubbles.js';
-import { TITLES } from './tournament.js';
+import { titleOf } from './tournament.js';
 import { AIR, FLIP, SIZE, SPRINT, ahead, readState, write } from './wire.js';
 
 const DELAY = 180, HOLD = 900;                             // ms: how late, and how long someone goes on without news
@@ -71,7 +71,7 @@ export function createOthers({ renderer, scene, camera, player, say }) {
   function remove(id) { const o = all.get(id); if (!o) return; all.delete(id); unlabel(o); o.who?.close(); }
   const clear = () => { for (const id of [...all.keys()]) remove(id); };
   function label(o) {
-    unlabel(o); const s = playerTag(o.name, TITLES[o.title], o.role); if (o.role) { s.visible = false; scene.add(o.sign = s); return; }      // the few with a sign of their own are drawn by themselves
+    unlabel(o); const s = playerTag(o.name, titleOf(o.title), o.role); if (o.role) { s.visible = false; scene.add(o.sign = s); return; }      // the few with a sign of their own are drawn by themselves
     o.tag = troupe.names.add(s); s.material.map.dispose(); s.material.dispose();
   }
   function unlabel(o) { troupe.names.remove(o.tag); o.tag = null; if (o.sign) { o.sign.removeFromParent(); o.sign.material.map.dispose(); o.sign.material.dispose(); o.sign = null; } }

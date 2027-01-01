@@ -80,6 +80,8 @@ Create an account and press **Play now**. The first start generates the database
 | `npm run test:auth` | Attacks the account system, using a test database |
 | `npm run test:rooms` | Checks that players see each other correctly |
 | `npm run test:duel` | Checks the duel rules, alone and between two accounts |
+| `npm run test:cards` | Plays the decks of Card Assault against each other and checks the rules |
+| `npm run test:combat` | Checks the rules of the ground battles and that every enemy has a place to stand |
 | `npm run player -- <name>` | Shows a player, or gives a title or administrator role |
 
 </details>

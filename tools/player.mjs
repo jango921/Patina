@@ -1,6 +1,7 @@
 // npm run player -- <name or username> [admin on|off] [title "Field Marshal"|none] : shows or changes a player. The only way to make somebody an administrator.
 import { characters, connect, disconnect, users } from '../server/db.mjs';
 const TITLES = [null, 'Field Marshal', 'Red Leader'];                    // as in web/src/tournament.js
+const nameOf = (n) => TITLES[n] ?? (n > 0 ? `of a battle class (${n})` : '');
 const [who, ...todo] = process.argv.slice(2), stop = async (why) => { console.error(why); await disconnect(); process.exit(1); };
 if (!who) { console.error('npm run player -- <name or username> [admin on|off] [title "Field Marshal"|none]'); process.exit(1); }
 await connect();
@@ -17,5 +18,5 @@ for (let i = 0; i < todo.length; i += 2) {
   } else await stop(`Not understood: ${what} ${value ?? ''}`);
 }
 const u = await users.findOne({ _id }), t = (await characters.findOne({ _id }))?.data.titles;
-console.log(`${u.name} (username ${u.username}): ${u.role === 'admin' ? 'administrator' : 'player'}, title ${TITLES[t?.on] ?? 'none'}, owns ${(t?.owned ?? []).map((n) => TITLES[n]).join(', ') || 'no titles'}`);
+console.log(`${u.name} (username ${u.username}): ${u.role === 'admin' ? 'administrator' : 'player'}, title ${nameOf(t?.on) || 'none'}, owns ${(t?.owned ?? []).map(nameOf).join(', ') || 'no titles'}`);
 await disconnect();

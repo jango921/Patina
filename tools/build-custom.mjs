@@ -142,8 +142,8 @@ function rigged(name) {
 const looks = ({ adr }, slot) => Object.fromEntries((adr.swaps[0] ?? []).filter((s) => s.slot === slot && dds(s.name)).map((s) => [s.label, dds(s.name)]));
 
 // ---- the choices ----
-// Slot numbers: 15 to 18 are the game's own (EquipmentSlotDefinitions.txt); colours and the gender had none there, 21 to 23 are ours.
-const GENDER = 23, FACE = 15, STYLE = 16, SKIN = 17, BEARD = 18, HAIRCOLOR = 21, EYES = 22;
+// Slot numbers: 15 to 18 are the game's own (EquipmentSlotDefinitions.txt); colours had none there, 21 and 22 are ours.
+const FACE = 15, STYLE = 16, SKIN = 17, BEARD = 18, HAIRCOLOR = 21, EYES = 22;
 const HILT = 7, SHAPE = 10, GEM = 11;
 const PRICE = { species: 500, feature: 50 };
 let next = 950000;
@@ -299,9 +299,6 @@ const firstGem = items.find((x) => x.slot === GEM && x.name === 'Blue').id;
   for (const x of [...items, ...hilts, ...weapons, ...clothes]) { const k = x.icon !== 1213 && known[x.icon]; if (!k) continue; if (!x.species) x.name = k[0]; if (x.price && k[1]) x.price = k[1]; }
 }
 
-// The gender itself. The game's own words for it (texts 2 and 3); that it can be changed in this window, and the price, are ours.
-const genders = ['Male', 'Female'].map((sex) => add({ name: sex, slot: GENDER, price: PRICE.feature, icon: icon(`Icon_Species_Human${sex}`), sex: sex.toLowerCase() }).id);
-
 // ---- how he, or she, stands and moves with a lit lightsaber ----
 for (const sex of ['Male', 'Female']) {
   make(sex); const pre = `char_human${sex.toLowerCase()}body_loc_`, end = sex === 'Female' ? '_female' : '';
@@ -319,6 +316,7 @@ for (const sex of ['Male', 'Female']) {
     const f = GR2.get(`${pre}${k}_${g}.gr2`);
     if (f) clips[`${c}_${k}`] = { gr2: f.slice(0, -4) };   // no walk for the heavy ones, none at all for the gadgets
   }
+  clips.down = { gr2: GR2.get(`char_human${sex.toLowerCase()}body_com_death.gr2`).slice(0, -4), loop: false };      // knocked out on a planet
   glb.json.scenes[0].nodes = [root];
   const meta = buildClips(glb, clips, join(EX, 'gr2'), names, node);
   writeFileSync(join(OUT, `stances${end}.glb`), glb.build());
@@ -343,7 +341,7 @@ if (extra.length) {                                        // into the client's 
     writeFileSync(join(dir, f), [...old, ...extra.map(line)].join('\r\n') + '\r\n');
   }
 }
-writeFileSync(join(ROOT, 'web/assets/ui/custom.json'), JSON.stringify({ races, women, genders, items: [...items, ...hilts, ...weapons, ...clothes], groups, hilts: hilts.map((h) => h.id), gems, shapes, start: { clothes: START, hilt: hilts.find((h) => h.free && /Training/.test(h.tex))?.id, gem: firstGem, shape: shapes[0] } }));
+writeFileSync(join(ROOT, 'web/assets/ui/custom.json'), JSON.stringify({ races, women, items: [...items, ...hilts, ...weapons, ...clothes], groups, hilts: hilts.map((h) => h.id), gems, shapes, start: { clothes: START, hilt: hilts.find((h) => h.free && /Training/.test(h.tex))?.id, gem: firstGem, shape: shapes[0] } }));
 console.log(`${made.size} models, ${items.length + hilts.length} choices; ` + groups.map((g) => `${g.race} ${g.name} ${g.items.length}`).join(', '));
 console.log(`hilts ${hilts.length} (${hilts.filter((h) => h.free).map((h) => h.name).join(', ')} free), crystals ${gems.length}, shapes ${shapes.length}`);
 trimPictures();                                          // the tables the page hands out follow from these

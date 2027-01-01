@@ -49,6 +49,52 @@ class Tree extends Octree {
   getSphereTriangles(sphere, list) { this.ready((b) => sphere.intersectsBox(b)); super.getSphereTriangles(sphere, list); return this.more((b) => sphere.intersectsBox(b), (t, l) => t.getSphereTriangles(sphere, l), list); }
   getCapsuleTriangles(capsule, list) { this.ready((b) => capsule.intersectsBox(b)); super.getCapsuleTriangles(capsule, list); return this.more((b) => capsule.intersectsBox(b), (t, l) => t.getCapsuleTriangles(capsule, l), list); }
 }
+// ---- a planet ---- a square kilometre with thousands of things on it: its triangles are only gathered for the patches one comes near.
+const PATCH = 32, GROUP = 4, SIGHT = 90;                 // side of a patch in metres, patches in a group each way, how far a ray looks for walls
+class Patch extends Tree {
+  constructor(box, from) { super(box, 2); this.from = from; }
+  get ripe() { return !!this.from || super.ripe; }
+  divide() {
+    if (!this.from) return super.divide();
+    const [lo, hi] = [this.box.min, this.box.max], from = this.from; this.from = null; let low = Infinity, high = -Infinity;
+    for (const { mesh: { geometry: { index, attributes: { position } } }, matrix } of from) {
+      const e = matrix.elements, n = (index ?? position).count, c = [0, 1, 2].map(() => new THREE.Vector3()), own = position.data ? null : position.array;
+      for (let i = 0; i + 2 < n; i += 3) {
+        for (let k = 0; k < 3; k++) { const j = index ? index.getX(i + k) : i + k, x = own ? own[j * 3] : position.getX(j), y = own ? own[j * 3 + 1] : position.getY(j), z = own ? own[j * 3 + 2] : position.getZ(j); c[k].set(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); }
+        if (Math.max(c[0].x, c[1].x, c[2].x) < lo.x || Math.min(c[0].x, c[1].x, c[2].x) > hi.x || Math.max(c[0].z, c[1].z, c[2].z) < lo.z || Math.min(c[0].z, c[1].z, c[2].z) > hi.z) continue;
+        const t = bounds(new THREE.Triangle(c[0].clone(), c[1].clone(), c[2].clone())); this.triangles.push(t); low = Math.min(low, t.box[1]); high = Math.max(high, t.box[4]);
+      }
+    }
+    if (low < high + 1) { lo.y = low - 0.1; hi.y = high + 0.1; } if (super.ripe) super.divide();
+  }
+}
+class Region extends Tree {
+  get ripe() { return false; }
+  getRayTriangles(ray, list) {
+    const near = (b) => Math.hypot(Math.max(b.min.x - ray.origin.x, 0, ray.origin.x - b.max.x), Math.max(b.min.z - ray.origin.z, 0, ray.origin.z - b.max.z)) < SIGHT && ray.intersectsBox(b);
+    for (const t of this.subTrees) if (near(t.box)) { if (t.ripe) t.divide(); if (t.triangles.length) { for (const x of t.triangles) if (!list.includes(x)) list.push(x); } else t.getRayTriangles(ray, list); } return list;
+  }
+  // Gathers the nearest patch that still waits, within so many metres. True if there was one.
+  prepare({ x, z }, within) {
+    let best = null, far = within; for (const g of this.subTrees) for (const t of g.subTrees) { if (!t.from) continue; const d = Math.hypot(Math.max(t.box.min.x - x, 0, x - t.box.max.x), Math.max(t.box.min.z - z, 0, z - t.box.max.z)); if (d < far) { far = d; best = t; } }
+    best?.divide(); return !!best;
+  }
+}
+// things: [{ mesh, matrix }]
+export async function patchTree(things) {
+  const cells = new Map(), box = new THREE.Box3(), pace = pacer();
+  for (const it of things) {
+    it.mesh.geometry.boundingBox ?? it.mesh.geometry.computeBoundingBox(); box.copy(it.mesh.geometry.boundingBox).applyMatrix4(it.matrix);
+    for (let x = Math.floor(box.min.x / PATCH); x <= Math.floor(box.max.x / PATCH); x++) for (let z = Math.floor(box.min.z / PATCH); z <= Math.floor(box.max.z / PATCH); z++) { const k = x + ' ' + z; (cells.get(k) ?? cells.set(k, { x, z, from: [] }).get(k)).from.push(it); }
+    if (pace.due()) await pace.rest();
+  }
+  const make = (x, z, side) => new THREE.Box3(new THREE.Vector3(x * side, -1e3, z * side), new THREE.Vector3((x + 1) * side, 2e3, (z + 1) * side)), top = new Region(new THREE.Box3(new THREE.Vector3(-1e5, -1e5, -1e5), new THREE.Vector3(1e5, 1e5, 1e5))), groups = new Map();
+  for (const { x, z, from } of cells.values()) {
+    const gx = Math.floor(x / GROUP), gz = Math.floor(z / GROUP), k = gx + ' ' + gz; let g = groups.get(k); if (!g) { groups.set(k, g = new Region(make(gx, gz, PATCH * GROUP), 1)); top.subTrees.push(g); }
+    g.subTrees.push(new Patch(make(x, z, PATCH), from));
+  }
+  return top;
+}
 // Does what Octree.fromGraphNode() does, which takes up to more than a second in one go.
 export async function buildOctree(group) {
   const tree = new Tree(), pace = pacer(), meshes = [];

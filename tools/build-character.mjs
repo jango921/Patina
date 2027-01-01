@@ -46,6 +46,7 @@ const CLIPS = {
   flip: { gr2: 'Char_HumanMaleBody_Com_Lightsaber_Standard_Fall', loop: false, part: [0.645, 1.3], lower: 1.1 },
   // emotes, started from the widget on the left of the screen
   ...Object.fromEntries(['Wave', 'Bow', 'Laugh', 'DanceBasic1', 'NodYes', 'Point', 'FistPump', 'Cry'].map((n) => ['emo_' + n, { gr2: 'Char_HumanMaleBody_Emo_' + n, loop: false }])),
+  emo_ClassChange: { gr2: 'Char_HumanMaleBody_Class_ChangeBattleClass', loop: false },          // on choosing another battle class
 };
 
 // --- skeleton (bind pose): the upright Stand rig, authored Y-up. (The Dead rig's bind

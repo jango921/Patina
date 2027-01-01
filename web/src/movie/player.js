@@ -151,7 +151,8 @@ export class Player {
   }
   where(u) { return new URL(u.replace(/\\/g, '/'), new URL(BASE, location.href)).href; }
   async loadInto(k, u, tell) {
-    const say = (n, ...a) => { if (tell && !this.closed) this.act(() => this.R.cm(tell, 'broadcastMessage', n, k.o, ...a)); }; this.empty(k); k.loads++;
+    const say = (n, ...a) => { if (tell && !this.closed) this.act(() => this.R.cm(tell, 'broadcastMessage', n, k.o, ...a)); };
+    const again = k.asked === u && !/\.swf$/i.test(u) && (k.picture || k.loads); k.asked = u; if (!again) this.empty(k); k.loads++;      // some ask for the same picture in every frame: it stays meanwhile
     try {
       const url = this.where(u), swf = /([^/]+)\.swf$/i.exec(url); const got = swf ? await read(decodeURIComponent(swf[1])) : await picture(url); k.loads--; if (k.gone || this.closed) return; say('onLoadStart'); say('onLoadProgress', 1000, 1000);
       if (swf) { const m = this.bind(got); Object.assign(k, { movie: m, def: m.def, frame: 0, ready: false, playing: true, url: u }); this.act(() => k.first()); } else { k.picture = got; k.touch(); } k.touch(); say('onLoadComplete', 200); say('onLoadInit');

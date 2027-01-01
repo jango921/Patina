@@ -13,7 +13,7 @@ const crlf = (f) => readFileSync(join(TXT, f), 'utf8').replace(/\r?\n/g, '\r\n')
 writeFileSync(join(tables, 'images.txt'), crlf('Images.txt'));
 writeFileSync(join(tables, 'ImageSetMappings.txt'), crlf('ImageSetMappings.txt'));
 
-const WANT = /^(minigame_(logo|icon)_[a-z_]+_145x60|activity_cat_[a-z_]+_256x98|ui_icon_mkpl_[a-z_]+|ui_icon_chat_channel_[a-z]+_32|affiliation_icons_lightside_32|icon_hud_[a-z_]+|profile_(?:hero|quote|hobbie|icon_pool)_\w+|ui_social_pt\w+icon_32|icon_quiz_question\d+_(?:64x64|result\d_251x420)|icon_trophy_\w+|icon_game_\w+|icon_emote_(wave|bow|laugh|nod_yes|point|fist_pump|cry)|icon_dance_01_64)\.dds$/i;     // skips the translated copies
+const WANT = /^(minigame_(logo|icon)_[a-z_]+_145x60|activity_cat_[a-z_]+_256x98|ui_icon_mkpl_[a-z_]+|ui_icon_chat_channel_[a-z]+_32|affiliation_icons?_[a-z]+_32|icon_hud_[a-z_]+|profile_(?:hero|quote|hobbie|icon_pool)_\w+|ui_social_pt\w+icon_32|icon_quiz_question\d+_(?:64x64|result\d_251x420)|icon_trophy_\w+|icon_game_\w+|icon_emote_(wave|bow|laugh|nod_yes|point|fist_pump|cry)|icon_dance_01_64)\.dds$/i;     // skips the translated copies
 // the pictures of the minigames' stages, by number
 const STAGE_ART = new Set(Object.values(JSON.parse(readFileSync(join(ROOT, 'web/assets/ui/stages.json')))).flatMap((g) => g.stages.flatMap((x) => [x.icon, x.picture])).map(String));
 const stageArt = new Set(readFileSync(join(TXT, 'Images.txt'), 'latin1').split(/\r?\n/).map((l) => l.split('^')).filter((r) => STAGE_ART.has(r[0])).map((r) => r[1].toLowerCase()));

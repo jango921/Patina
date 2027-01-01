@@ -13,7 +13,9 @@ import { anyOpen, closeWindow, movieOf, openWindow } from './windows.js';
 import { STAGES } from './td/stage.js';
 import { missions, startTournament } from './games.js';
 import { earn, give, itemRows, readStock } from './store.js';
-import { setText } from './text.js';
+import { label, setText } from './text.js';
+import { classTitles } from './classes.js';
+import { titleText } from './ranks.js';
 
 const DAY = 864e5, PLAYER = '1', PLO_KOON = 687;           // the ship in the shops: Jedi Starfighter Plo Koon Blue
 // id of a tournament: days since 1970 in the player's own time, times two, plus which of the day's two it is
@@ -28,7 +30,8 @@ const MEDALS = [                                          // six lines: the wind
   { ...PLATINUM, from: 1, to: 1, credits: 50000 }, { ...GOLD, from: 2, to: 2, credits: 40000 }, { ...GOLD, from: 3, to: 3, credits: 30000 }, { ...GOLD, from: 4, to: 10, credits: 20000 },
   { name: 'Silver', from: 11, to: 50, credits: 10000, icon: 2341, silver: true }, { name: 'Bronze', from: 51, to: 100, credits: 5000, icon: 2340 },
 ];
-export const TITLES = [null, 'Field Marshal', 'Red Leader'];
+const TITLES = [null, 'Field Marshal', 'Red Leader'];         // won here; the numbers after them are those of the battle classes (ranks.js)
+export const titleOf = (id) => TITLES[id] ?? (titleText(id) ? label(titleText(id)) : '');
 
 const today = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); };
 const midnight = (day) => { const d = new Date(day * DAY); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime(); };      // when that day begins here
@@ -57,9 +60,10 @@ export function enterScore(id, score) {
 // ---- titles ---- chosen under SELECT YOUR TITLE in the character window (wiki: JediGeneralTitle.png)
 const titles = () => ({ owned: [], on: 0, ...read('cwaTitles') });
 let onTitle = () => {}; export const whenTitle = (f) => { onTitle = f; f(titleName()); };
-export const titleName = () => TITLES[titles().on] ?? '';
-export function chooseTitle(id) { const t = titles(); t.on = t.owned.includes(id) ? id : 0; saves.cwaTitles = JSON.stringify(t); onTitle(titleName()); }
-export const titleRows = () => { const t = titles(); return t.owned.length ? [0, ...t.owned].map((id) => ({ 'Title Id': id, 'Title Type': 0, String: TITLES[id] ?? 'No Title', 'Is Selected': +(t.on === id), 'Preview Name': `${TITLES[id] ?? ''} Padawan`.trim() })) : []; };
+const owned = () => [...titles().owned, ...classTitles()];
+export const titleName = () => titleOf(titles().on);
+export function chooseTitle(id) { const t = titles(); t.on = owned().includes(id) ? id : 0; saves.cwaTitles = JSON.stringify(t); onTitle(titleName()); }
+export const titleRows = () => { const t = titles(); return [0, ...owned()].map((id) => ({ 'Title Id': id, 'Title Type': 0, String: titleOf(id) || 'No Title', 'Is Selected': +(t.on === id), 'Preview Name': `${titleOf(id)} ${NAME}`.trim() })); };
 
 // ---- prizes ---- handed out when the day is over
 const contents = (m, k) => [`${m.credits.toLocaleString('en-US')} credits`, m.silver && k.silver && "Plo Koon's Jedi Starfighter", m.box && `${k.game} Trophy Box`, m.title && `the title "${TITLES[k.title]}"`].filter(Boolean);

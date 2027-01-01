@@ -49,7 +49,7 @@ function makeAvatar(scene, known, name, animations) {
   const pose = (g) => { for (const [name, p, q, s] of bodies[g].rest) { const b = scene.getObjectByName(name); b.position.copy(p); b.quaternion.copy(q); b.scale.copy(s); } };
   if (lazy) pose('male');
   let gender = 'male', { attacks } = bodies.male, clips = {}, weight = {}, strides = {};
-  const ONCE = /^(jump|land|flip|emo_.*)$/, GAIT = /^(walk|run|sprint)(_|$)/;
+  const ONCE = /^(jump|land|flip|down|emo_.*)$/, GAIT = /^(walk|run|sprint)(_|$)/;
   const has = (n) => (lazy ? bodies[gender].names.has(n) : !!clips[n]);
   const ready = (n) => { if (lazy && !clips[n] && has(n)) start(bodies[gender].names.get(n), 0); return clips[n]; };
   let emote = null;                          // plays once while he stands still; moving ends it
@@ -131,7 +131,7 @@ function makeAvatar(scene, known, name, animations) {
   const onBones = (clip) => bound.get(clip) ?? bound.set(clip, clip.tracks.map((t) => { const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(t.name); return { bone: scene.getObjectByName(nodeName), prop: propertyName, at: t.createInterpolant() }; }).filter((t) => t.bone)).get(clip);
   let bare = null;
   const api = {
-    root, scene, name, mixer, bodies, near: false,
+    root, scene, name, mixer, bodies, near: false, down: false,      // down: knocked out
     // The bones alone, for another player.
     rig() {
       if (!bare) { bare = cloneRig(scene); const seen = []; bare.traverse((o) => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) seen.push(o); }); seen.forEach((o) => o.removeFromParent()); }
@@ -155,7 +155,8 @@ function makeAvatar(scene, known, name, animations) {
     },
     update(dt, speed, grounded, sprinting = speed > 8.4) {
       // pick a clip from movement state
-      if (!grounded) {
+      if (api.down && has('down')) play('down', 0.1);
+      else if (!grounded) {
         airborne += dt; landing = Infinity;
         // a short launch pose, then the falling loop if we stay in the air
         if (second && airborne <= 0.65) play(has('flip') ? 'flip' : 'jump', 0.07);

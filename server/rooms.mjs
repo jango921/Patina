@@ -10,14 +10,15 @@ import { events } from './events.mjs';
 import { ORIGINS, ROOM_SIZE as FULL } from './config.mjs';
 import { createDuels } from './duel.mjs';
 import { SIZE, ahead, readState } from '../web/src/wire.js';
+import { LAST_TITLE } from '../web/src/ranks.js';
 import { STEP, Walkers, hasWalkers } from '../web/src/walkers.js';
 
-const ROOMS = new Set(['Veranda', 'Hallway', 'Archives', 'Workshop', 'Lounge', 'Hangar', 'WarRoom', 'TrainingRoom', 'LightsaberConstruction', 'Club']);      // houses are private
-const EMOTES = new Set(['Wave', 'Bow', 'Laugh', 'DanceBasic1', 'NodYes', 'Point', 'FistPump', 'Cry']);
+const ROOMS = new Set(['Veranda', 'Hallway', 'Archives', 'Workshop', 'Lounge', 'Hangar', 'WarRoom', 'TrainingRoom', 'LightsaberConstruction', 'Club', 'Umbara', 'Carlac', 'Felucia', 'Ryloth']);      // houses are private
+const EMOTES = new Set(['Wave', 'Bow', 'Laugh', 'DanceBasic1', 'NodYes', 'Point', 'FistPump', 'Cry', 'ClassChange']);
 const WALK = 20;                                             // so many beats between two messages about who walks where
 const BEAT = 100, CHECK = 30e3, LOGIN = 5 * 60e3;           // ms: movement is passed on, silent lines are found, the session is looked at again
 const SLOW = 128 << 10, STUCK = 1 << 20;                    // bytes waiting for one player: no more movement for now; line closed
-const TITLES = 2, LETTERS = 200;
+const LETTERS = 200;
 
 const online = new Map();                                   // account -> player
 const copies = new Map();                                   // room -> [Set of players]
@@ -106,7 +107,7 @@ export async function upgrade(req, socket, head) {
     wss.handleUpgrade(req, socket, head, (ws) => join(ws, req, user, own.data));
   } catch (e) { if (!e.status) console.error('room:', e.name, e.message); refuse(socket, e.status ?? 500, 'Refused'); }
 }
-const titleOf = (n) => (Number.isInteger(n) && n > 0 && n <= TITLES ? n : 0);
+const titleOf = (n) => (Number.isInteger(n) && n > 0 && n <= LAST_TITLE ? n : 0);
 function join(ws, req, user, data) {
   const key = String(user._id), p = { ws, req, key, name: user.name, gender: user.gender ?? 'male', role: user.role, title: titleOf(data.titles?.on), look: data.look ?? null, counts: {}, copy: null, room: null, moved: false, alive: true, checked: Date.now() };
   const old = online.get(key); if (old) { leave(old); duels.leave(old); old.ws.close(4001, 'opened again'); }

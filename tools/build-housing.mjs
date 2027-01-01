@@ -50,7 +50,7 @@ export function modelFor(adr, label = '') {
 }
 
 // ---- lots ----
-function placed(chunks) {
+export function placed(chunks) {
   const out = new Map();
   for (const { data } of chunks) for (const m of data.toString('latin1').matchAll(/([A-Za-z0-9_][A-Za-z0-9_-]+)\.adr\0/g)) {
     let n = m[1]; while (n && !ADR.has(n.toLowerCase() + '.adr')) n = n.slice(1);
@@ -61,7 +61,7 @@ function placed(chunks) {
   return [...out.values()];
 }
 const NOON = '10:05';                                     // skies that change with the hour stay at this one
-function sky(name) {
+export function sky(name) {
   const t = readFileSync(join(EX, 'xml', XML.get(name.toLowerCase() + '.xml')), 'latin1').replace(/<!--[\s\S]*?-->/g, '').replace(/<\w+ Time="([^"]*)"[^>]*\/>/g, (x, at) => (at === NOON ? x : ''));
   const part = (n) => new RegExp(`<${n}[ >][\\s\\S]*?</${n}>`).exec(t)?.[0] ?? '';
   const at = (s, n, k) => new RegExp(`<${n}[^>]*\\b${k}="([^"]*)"`).exec(s)?.[1], num = (s, n, k, or) => { const v = parseFloat(at(s, n, k)); return Number.isFinite(v) ? v : or; };
@@ -94,7 +94,7 @@ function heights(meshes, cx, cz) {
   return { h, n, x0, z0, at: (x, z) => h[Math.round((x - x0) / STEP) * n + Math.round((z - z0) / STEP)] ?? -1e9 };
 }
 // The picture laid over the ground close up. The zone's list has [number, layer, file, how often in a tile of 64 m]; each of a chunk's 16 tiles names its layers, the first one lies everywhere.
-function layersOf(zone) {
+export function layersOf(zone) {
   const d = readFileSync(join(EX, 'gzne', zone + '.gzne')), out = []; let at = 52; const text = () => { const z = d.indexOf(0, at), s = d.toString('latin1', at, z); at = z + 1; return s; };
   for (let n = d.readUInt32LE(48); n > 0; n--) { const id = d.readUInt32LE(at); at += 4; text(); const file = text(), repeat = d.readUInt32LE(at); at += 8; out[id] = { file: DDS.get(file.toLowerCase()), repeat }; }
   return out;
@@ -104,7 +104,7 @@ function meanOf(file) {                                   // what counts as midd
   if (!mean.has(file)) { const m = execFileSync('magick', [join(EX, 'dds', file) + '[0]', '-alpha', 'off', '-resize', '1x1!', '-depth', '8', 'rgb:-']); mean.set(file, [...m.subarray(0, 3)]); }
   return mean.get(file);
 }
-function detailOf(data, layers) {
+export function detailOf(data, layers) {
   const many = new Map();
   for (let o = 4; o < 1400; o += 4) if (data.readUInt32LE(o) === 0xc47a0000 && data.readUInt32LE(o + 12) !== 0xc47a0000) { const id = data.readUInt32LE(o + 8); many.set(id, (many.get(id) ?? 0) + 1); }
   const d = layers[[...many].sort((a, b) => b[1] - a[1])[0]?.[0]]; return d?.file && Math.max(...meanOf(d.file)) > 8 ? { file: d.file, repeat: d.repeat * 4, mean: meanOf(d.file) } : undefined;

@@ -89,7 +89,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const part = process.argv[2] === '--part'; let names = process.argv.slice(part ? 3 : 2);
   if (!names.length) {
     const all = new Set(readdirSync(SWF).filter((f) => f.endsWith('.swf')).map((f) => f.slice(0, -4))), pick = new Set([...src.matchAll(/([A-Za-z0-9_]+)\.swf/g)].map((m) => m[1])); for (const m of src.matchAll(/'(How[tT]o\w+|\w+)'/g)) if (all.has(m[1])) pick.add(m[1]);
-    for (const n of all) if (/Anim\d?$|^loadingscreen|^Howto|^HowTo|Screens$|_Stage\d+$|^RepublicGunship_/.test(n)) pick.add(n);
+    for (const n of all) if (/Anim\d?$|^loadingscreen|^Howto|^HowTo|Screens$|_Stage\d+$|^RepublicGunship_|_HoloBoard_/.test(n)) pick.add(n);
     const opened = (n) => { const d = readFileSync(join(SWF, n + '.swf')); return (d[0] === 67 ? inflateSync(d.subarray(8)) : d).toString('latin1'); };
     for (const n of pick) if (all.has(n)) for (const m of opened(n).matchAll(/(\w+)\.swf/g)) pick.add(m[1]);       // and what those load by themselves
     names = [...pick].filter((n) => all.has(n) && n !== 'gfxfontlib');

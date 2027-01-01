@@ -9,13 +9,18 @@ import { addSounds, allGameSounds, gameSound, loadGameSounds } from './audio.js'
 import { earn } from './store.js';
 import { STAGES } from './td/stage.js';
 import { label } from './text.js';
+import { say as notify } from './messages.js';
+import { activeClass, gain, profiles, rankOf } from './classes.js';
+import { SCOUNDREL, classOf, gradeOf } from './ranks.js';
+import { cardTable } from './cards/face.js';
+import { openBox, winStage, wonStages } from './cards/box.js';
 import { bestOf, enterScore, openCalendar } from './tournament.js';
 
 const POPULAR = 1, RECENT = 6, ACTION = 2, PUZZLE = 3, DAILY = 4;                  // 1 and 6 are fixed by the window
 const CATEGORIES = [                                                    // id, text id, picture
   [POPULAR, 51596, 5808], [ACTION, 51597, 5805], [PUZZLE, 51598, 5809], [DAILY, 51600, 5806], [RECENT, 900006, 5807],
 ];
-const DUEL = 11, DEFENDER = 15, FIGHTER = 20, CALENDAR = 21;        // the Event Calendar has a logo of the portal's size, and is on the picture of the daily shelf
+export const CARDS = 22; const DUEL = 11, DEFENDER = 15, FIGHTER = 20, CALENDAR = 21;        // the Event Calendar has a logo of the portal's size, and is on the picture of the daily shelf
 // id, title, file, logo, category, popular, how-to page. Those without a file are in 3D.
 const GAMES = [
   [1, 'Attack Ship', 'HasbroAttackShip', 4911, ACTION, 0, 'HowtoHasbroAttackShip'], [2, 'Blaster Training', 'blastertraining', 1233, ACTION, 1, 'HowtoBlasterTraining'],
@@ -30,6 +35,9 @@ const GAMES = [
   [DEFENDER, 'Republic Defender', null, 1246, ACTION, 1, 'HowtoRepublicDefender'],       // in 3D: src/td/
   [FIGHTER, 'Starfighter', null, 1251, ACTION, 1, 'HowtoStarfighter'],                  // in 3D: src/sf/
 ];
+
+// Card Assault (src/cards/) is only there if its cards are: see tools/build-cards.mjs
+fetch('./assets/cards/cards.json', { method: 'HEAD' }).then((r) => { if (r.ok) GAMES.push([CARDS, 'Card Assault', null, 5879, PUZZLE, 1, null]); }).catch(() => {});
 
 const recent = () => { try { return JSON.parse(saves.cwaRecentGames || '[]').filter((id) => GAMES.some((g) => g[0] === id)); } catch { return []; } };
 const TABLES = {
@@ -53,7 +61,7 @@ let playStage = () => {};
 export const whenStage = (f) => { playStage = f; };
 // ---- what the profile shows: how often and how long each game was played, and the best scores as they came ----
 // The small blue pictures, icon_game_*_blue: the profile of the recording shows this kind.
-const SMALL = { 1: 4905, 2: 1391, 3: 2391, 4: 533, 5: 4459, 6: 3922, 7: 535, 8: 5340, 9: 1231, 10: 883, 11: 368, 12: 885, 13: 887, 14: 542, 16: 5129, 17: 529, 18: 538, 19: 540, [DEFENDER]: 375, [FIGHTER]: 374 };
+const SMALL = { 1: 4905, 2: 1391, 3: 2391, 4: 533, 5: 4459, 6: 3922, 7: 535, 8: 5340, 9: 1231, 10: 883, 11: 368, 12: 885, 13: 887, 14: 542, 16: 5129, 17: 529, 18: 538, 19: 540, [DEFENDER]: 375, [FIGHTER]: 374, [CARDS]: 2159 };
 export const groupIcon = (id) => SMALL[id] ?? 0;
 const times = () => { try { return JSON.parse(saves.cwaPlays || '{}'); } catch { return {}; } };
 let run = null;                                           // the game being played: { id, at }
@@ -73,13 +81,13 @@ export const feed = () => wall().map((x) => { const d = new Date(x.at), two = (n
     EntryText: `New personal best in ${gameTitle(x.id)}: ${x.score.toLocaleString('en-US')}` }; });      // the words are ours: the game's were on its server
 export const dropFeed = (at) => { saves.cwaFeed = JSON.stringify(wall().filter((x) => String(x.at) !== String(at))); };
 
-// Keeps the best score and pays the credits; returns how many.
-export function reward(id, score, pay = null) {
+// Keeps the best score, pays the credits and gives the experience; returns how many of both.
+export function reward(id, score, pay = null, rises = null) {
   endPlay(); if (score > (best()[id] ?? 0)) saves.cwaFeed = JSON.stringify([{ at: Date.now(), id, score }, ...wall()].slice(0, 50));
   saves.cwaHighScores = JSON.stringify({ ...best(), [id]: Math.max(score, best()[id] ?? 0) });
   const coins = pay ?? Math.min(250, Math.max(0, Math.round(score / 100)));
   if (coins) earn(coins);
-  return coins;
+  return [coins, gain(coins, rises)];
 }
 let say = () => {}, howTo = () => {}, optionsMenu = () => {};
 export function gameHooks(h) { say = h.say; howTo = h.howTo; optionsMenu = h.optionsMenu; }
@@ -104,7 +112,7 @@ export async function launchGroup(id) {
   if (id === CALENDAR) { closeWindow('portal'); return void openCalendar(); }
   const game = GAMES.find((g) => g[0] === id);
   if (!game) return;
-  if (id === DEFENDER || id === FIGHTER || id === DUEL) { remember(id); closeWindow('portal'); return void (id === DEFENDER ? openStages() : id === DUEL ? openDuels() : openMissions()); }
+  if (id === DEFENDER || id === FIGHTER || id === DUEL || id === CARDS) { remember(id); closeWindow('portal'); return void (id === DEFENDER ? openStages() : id === DUEL ? openDuels() : id === CARDS ? openCards() : openMissions()); }
   remember(id);
   closeWindow('portal');
   if (await openLevels(game)) return;
@@ -193,7 +201,7 @@ function server(mine, what, args) {
   if (what === 'ScoreInfo') mine.lines.push({ Name: args[0], 'Icon ID': number(args[1]) || 0, 'Score Type': number(args[2]) || 0, 'Score Count': number(args[3]) || 0, 'Score Max': number(args[4]) || 0, 'Score Points': number(args[5]) || 0 });
   else if (what === 'GameWon' || what === 'GameLost') finish(mine, what === 'GameWon', number(args[0]) || 0);
   else if (what === 'EndRoundNoValidation') {                         // Stunt Gungan, after each launch: goes on only when told what the round paid
-    const coins = payFor(mine, number(args[0]) || 0) ?? 0; mine.paid = (mine.paid ?? 0) + coins; if (coins) earn(coins);
+    const coins = payFor(mine, number(args[0]) || 0) ?? 0; mine.paid = (mine.paid ?? 0) + coins; if (coins) { earn(coins); mine.xp = (mine.xp ?? 0) + gain(coins); }
     setTimeout(() => { if (mine === playing) movieOf('game')?.call('OnMessage', 'OnShowEndRoundScreenMsg', coins); });
   }
   else if (what === 'GameClose' || what === 'GameQuit') setTimeout(() => { if (mine === playing && !mine.ended) quitGame(); });
@@ -210,18 +218,19 @@ function finish(mine, won, score) {
   setTimeout(() => {
     if (mine !== playing) return;
     keepLevel(mine, won, score); allGameSounds('stop'); closeWindow('gameoptions'); closeWindow('gamenotes'); closeWindow('game');
-    endScreen(mine.game, { stage: mine.level && levelName(mine.game, mine.level - 1), high: mine.level && (played1()[mine.game[2]]?.[mine.level] ?? 0), won, score, lines: mine.lines, again: () => start(mine.game, mine.level), leave: () => { quitGame(); if (mine.level) openLevels(mine.game); }, shown: (m) => { mine.end = m; }, pay: mine.paid ? Math.max(0, payFor(mine, score) - mine.paid) : payFor(mine, score) });
+    endScreen(mine.game, { stage: mine.level && levelName(mine.game, mine.level - 1), high: mine.level && (played1()[mine.game[2]]?.[mine.level] ?? 0), won, score, lines: mine.lines, again: () => start(mine.game, mine.level), leave: () => { quitGame(); if (mine.level) openLevels(mine.game); }, shown: (m) => { mine.end = m; }, before: mine.xp, pay: mine.paid ? Math.max(0, payFor(mine, score) - mine.paid) : payFor(mine, score) });
   }, 900);
 }
 
-function endScreen(game, { stage = null, link = 'stage', high: own = null, won, score, lines = [], again, leave, shown = () => {}, pay = null }) {
-  const [id, title, , logo] = game, group = game.group ?? title, coins = reward(id, score, pay), high = own ?? best()[id];
+function endScreen(game, { stage = null, link = 'stage', high: own = null, won, score, lines = [], again, leave, shown = () => {}, pay = null, before = 0, rises = null }) {
+  const [id, title, , logo] = game, group = game.group ?? title, [coins, xp] = reward(id, score, pay, rises), high = own ?? best()[id];
   const DATA = {
     'BaseClient.PlayerInfo': [{ Name: NAME, IsMember: 1, Guid: 1 }],
     'BaseClient.MiniGameData': [{ Id: id, Name: stage ?? title, GroupId: id, GroupName: group, GroupIcon: logo, 'Icon ID': logo, 'Members Only': 0 }],
     'BaseClient.MiniGameGroup': [{ MiniGameId: id, Name: stage ?? title, Icon: logo, LinkName: link, Unlocked: 1, Allowed: 1, 'Members Only': 0, StageNumber: 1, MinPlayers: 1, MaxPlayers: 1, 'High Score': high, 'Challenges Available': 0, IsMicro: 1, Completed: won ? 1 : 0 }],
     'BaseClient.MiniGameScore': [...lines.filter((l) => l['Score Type'] !== 4), { Name: 'Total', 'Icon ID': 0, 'Score Type': 4, 'Score Count': score, 'Score Max': 0, 'Score Points': score }],   // type 4 is the total
-    'BaseClient.MiniGame.Reward': [{ Name: '', 'Num Coins': coins, Experience: 0, 'Num Entries': 0 }],
+    'BaseClient.MiniGame.Reward': [{ Name: '', 'Num Coins': coins, Experience: xp + before, 'Num Entries': 0 }],
+    'BaseClient.Profiles': profiles(),
     'BaseClient.GameTopScores': topScores(id),
   };
   const cell = (t, row, col) => { const x = DATA[t]?.[row]?.[col]; return x === undefined ? null : String(x); };
@@ -229,6 +238,7 @@ function endScreen(game, { stage = null, link = 'stage', high: own = null, won, 
     if (kind === 'rows') return DATA[a]?.length ?? 0;
     if (kind === 'data') return cell(a, b, c);
     if (kind === 'find') return DATA[a]?.findIndex((r) => String(r[b]) === String(c)) ?? -1;
+    if (kind === 'lua' && a === 'Ui.GetActiveProfileId') return String(rises ?? activeClass().id);
     if (kind === 'lua' && a === 'MiniGameFlow:StartGame') setTimeout(again);
     if (kind === 'lua' && a === 'MiniGameFlow:PreviousScreen') setTimeout(leave);
     return null;
@@ -258,8 +268,9 @@ export async function startTournament(id, group, i) {
 // Leaving a stage: back to its map, or to the calendar.
 export function backTo(map) { if (!event) return map(); event = 0; openCalendar(); }
 // The galaxy map with the nodes of one game: rowsOf holds its tables, name and icon its title, back its backdrop.
+// turn(group): its buttons for the other maps of the game; lesson(): its tutorial button.
 // play(i): instead of the game's own way to start; pick(i): a node that leads to another map; up: where the way back leads, if not out; more: rows of the challenges.
-function openMap({ group, name, icon, back, rowsOf, play = null, pick = null, up = null, more = null }) {
+function openMap({ group, name, icon, back, rowsOf, play = null, pick = null, up = null, more = null, turn = null, lesson = null }) {
   if (isOpen('stages')) closeStages();
   document.body.classList.add('playing'); if (!isOpen('gameback')) openWindow('gameback', { file: 'MinigameFlashBackground.swf', w: 800, h: 600, size: 'cover', kind: 'back' });
   loadGameSounds();
@@ -274,6 +285,8 @@ function openMap({ group, name, icon, back, rowsOf, play = null, pick = null, up
       if (kind === 'lua' && a === 'MiniGameFlow:GetCurrentMiniGameGroupIconId') return icon;
       if (kind === 'lua' && /onNodeRoll(Over|Out)$/.test(a)) setTimeout(() => movieOf('stages')?.call(a.split(':')[1], Number(b)));
       if (kind === 'lua' && a === 'MiniGameFlow:MiniGameGroupRowSelect') setTimeout(() => (pick ? pick(Number(b)) : stageStart(Number(b), { group, name, icon, rowsOf, play, more })));
+      if (kind === 'lua' && a === 'MiniGameFlow:CreateMiniGameGroup' && turn) setTimeout(() => turn(Number(b)));
+      if (kind === 'lua' && a === 'MiniGameStateManager:startCardAssaultTutorial' && lesson) setTimeout(lesson);
       if (kind === 'lua' && a === 'MiniGameFlow:PreviousScreen') setTimeout(up ?? closeStages);
       return null;
     },
@@ -367,4 +380,28 @@ export function finishDuel(stage, challenge, r, { again, leave }) {
   endScreen(Object.assign([DUEL, title, null, 368], { group: 'LIGHTSABER DUEL' }), { won: r.won, score: r.score, high: duelled()[key] ?? 0, link: challenge ? 'challenge' : 'stage', pay: Math.round(r.score / stage.rate),
     lines: [row('ld_TimeMod', r.seconds, 2), ...(r.quick ? [row('ld_timeBonus', r.quick)] : []), row('ld_accuracy', r.share), ...(r.sure ? [row('ld_accuracyBonus', r.sure)] : []), row('ld_longestWinStreak', r.longest), ...(r.longest ? [row('ld_streakBonus', r.longest * 100)] : [])],
     again: () => { closeWindow('gameend'); again(); }, leave: () => { closeWindow('gameend'); leave(); } });
+}
+
+// ---- Card Assault ---- a map with two nodes, the campaign of two series and the deck building (src/cards/). Cards, stages and pictures: tools/build-cards.mjs.
+// Ours: what a match pays and its score, as only the server knew; the matches between players, which the second node also led to, are not here.
+let playCards = () => {}, series = 0; export const whenCardStage = (f) => { playCards = f; };
+const cardMap = (back, group, list, more) => openMap({ group, name: 'CARD ASSAULT', icon: '5941', back, rowsOf: { 'BaseClient.PlayerInfo': [{ Name: NAME, IsMember: 1, Guid: 1 }], 'BaseClient.MiniGameGroup': list.map((r, i) => duelRow({ DisplayOrder: i, StageNumber: i + 1, 'Help Swf': '', ...r, BackgroundSwf: back })) }, ...more });
+async function cardData() { const [T] = await Promise.all([cardTable(), addSounds('./assets/audio-cards.json')]); return T; }
+// The card button of the bar. false: the cards are missing
+export function cardButton() { if (!GAMES.some((g) => g[0] === CARDS)) return false; launchGroup(CARDS); return true; }
+export async function openCards() {
+  event = 0; const { portal } = await cardData();
+  return cardMap('CardAssaultPortal', CARDS, [['sp', 32001, portal.campaign], ['mp', 32002, portal.decks]].map(([ShortName, MiniGameId, [Name, pic]]) => ({ ShortName, MiniGameId, Name, Description: '', Icon: pic, 'Stage Image': pic, LinkName: 'group' })), { pick: (i) => (i ? openBox() : openCardStages()) });
+}
+export async function openCardStages(which = series) {
+  series = which; event = 0; const T = await cardData(), { stages, back, group } = T.series[which], won = wonStages(), all = new URLSearchParams(location.search).has('allstages'), next = Math.max(0, stages.findIndex((s) => !(s.short in won))), id = (i) => 32100 + which * 100 + i;
+  return cardMap(back, group, stages.map((s, i) => ({ MiniGameId: id(i), Name: s.title, Description: s.text, Icon: s.icon, 'Stage Image': s.icon, ShortName: s.node.slice(5), ParentMiniGameId: i ? id(i - 1) : 0, Unlocked: all || i === 0 || stages[i - 1].short in won ? 1 : 0, 'High Score': won[s.short] ?? 0, Completed: s.short in won ? 1 : 0, PlayedCount: s.short in won ? 1 : 0, New: i === next && !(s.short in won) ? 1 : 0, Next: i === next ? 1 : 0 })),
+    { up: openCards, turn: (g) => { const k = T.series.findIndex((x) => x.group === g); if (k >= 0 && k !== which) openCardStages(k); }, lesson: () => { closeStages(); playCards({ short: 'lesson', foe: 'rex', start: [], lesson: true }); }, play: (i) => { remember(CARDS); begin(CARDS); playCards(stages[i]); } });
+}
+export async function finishCards(stage, r, { again, leave }) {
+  const T = await cardData(), score = r.won ? 1000 + 100 * r.margin + 20 * Math.max(0, r.best) : 25 * r.mine, first = r.won && winStage(T, stage, score), game = GAMES.find((g) => g[0] === CARDS), row = (Name, n) => ({ Name, 'Icon ID': 0, 'Score Type': 0, 'Score Count': n, 'Score Max': 0, 'Score Points': n });
+  const was = gradeOf(rankOf(classOf(SCOUNDREL))); endScreen(Object.assign([CARDS, stage.title, null, 5941], { group: 'CARD ASSAULT' }), { won: r.won, score, high: Math.max(wonStages()[stage.short] ?? 0, r.won ? score : 0), pay: Math.round(score / 10), rises: SCOUNDREL,
+    lines: [...['turns', 'margin', 'played', 'heroes', 'best'].map((k) => row(T.ends[k], Math.max(0, r[k]))), ...(first ? [row(`New cards: ${T.cards[stage.prize].name}`, first)] : [])],
+    again: () => { closeWindow('gameend'); again(); }, leave: () => { closeWindow('gameend'); leave(); } });
+  for (let g = was + 1; g <= gradeOf(rankOf(classOf(SCOUNDREL))); g++) if (T.bonus[g - 2]) notify(`Bonus cards: ${T.cards[T.bonus[g - 2]].name} x3`);
 }

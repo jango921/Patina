@@ -7,6 +7,8 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOMS } from './rooms.mjs';
 import { LOTS } from './housing.mjs';
+import { WORLDS } from './worlds.mjs';
+import { VOICES } from '../web/src/combat/rules.js';
 import { ORIGIN as VERANDA } from './veranda-doors.mjs';
 import { readSounds } from './adr-sounds.mjs';
 import { ACTORS } from './build-actors.mjs';
@@ -41,12 +43,12 @@ const parsed = {};
 const areasOf = (zone) => (parsed[zone] ??= [...xml(`${zone}Areas.xml`).matchAll(/<AreaDefinition ([^>]*?)(?:\/>|>([\s\S]*?)<\/AreaDefinition>)/g)]
   .map(([, head, body = '']) => ({ ...attrs(head), props: [...body.matchAll(/<Property ([^>]*)\/>/g)].map((m) => attrs(m[1])) })));
 
-function areasIn(zone, area, height, place) {
+function areasIn(zone, area, height, place, [under, over] = [5, 40]) {
   const all = areasOf(zone), byId = new Map(all.map((x) => [x.id, x])), out = [];
   for (const x of all) {
     const p = (n) => ['x', 'y', 'z'].map((k) => +x[k + n]), r = +x.radius || 0;
     const lo = x.shape === 'box' ? p(1) : p(1).map((v) => v - r), hi = x.shape === 'box' ? p(2) : p(1).map((v) => v + r);
-    if (hi[0] < area[0] || lo[0] > area[2] || hi[2] < area[1] || lo[2] > area[3] || hi[1] < height - 5 || lo[1] > height + 40) continue;
+    if (hi[0] < area[0] || lo[0] > area[2] || hi[2] < area[1] || lo[2] > area[3] || hi[1] < height - under || lo[1] > height + over) continue;
     const from = x.props.length ? x : byId.get(x.parentAreaId);        // an area without its own list uses its parent's
     for (const q of from?.props ?? []) {
       const list = q.type === 'CompositeEffect' ? EFFECTS.get(+q.CompositeEffectDefId)?.sounds ?? [] : +q.SoundDefinitionId ? [+q.SoundDefinitionId] : [];
@@ -68,6 +70,10 @@ for (const [id, { zone }] of Object.entries(LOTS)) {
   const file = { Housing_EmptyLot_LifeDay: 'Housing_EmptyLot_OrtoPlutonia', 'Housing_EmptyLot_Excis5-1': null }[zone], from = file === undefined ? zone : file; if (!from) continue;
   const { area: [x0, z0, x1, z1], level } = JSON.parse(readFileSync(join(EX, `../web/assets/housing/${id}.scene.json`))).lot; rooms['House:' + id] = areasIn(from, [x0 - 40, z0 - 40, x1 + 40, z1 + 40], level, (p) => p.map(round));
 }
+// the planets of the Galaxy Map, whole, and the guns of their enemies
+for (const [id, { zone }] of Object.entries(WORLDS)) { const { x, z } = JSON.parse(readFileSync(join(EX, `../web/assets/worlds/${id}.scene.json`))).world; rooms[id] = areasIn(zone, [x[0], z[0], x[1], z[1]], 0, (p) => p.map(round), [300, 300]); }
+for (const g of Object.values(JSON.parse(readFileSync(join(EX, '../web/assets/worlds/foes.json'))).guns)) g.sounds.forEach(use);
+for (const v of Object.values(VOICES)) for (const id of Object.values(v).flat()) use(id);
 // the fountain brings its own sound: effect "EFX_Water_VerandaFountain"
 const fountain = [...EFFECTS.values()].find((e) => e.name === 'EFX_Water_VerandaFountain');
 const spot = JSON.parse(readFileSync(join(EX, '../web/assets/veranda.scene.json'))); 

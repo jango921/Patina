@@ -77,6 +77,9 @@ export const AO_CHUNK = THREE.ShaderChunk.aomap_fragment
   .replace('texture2D( aoMap, vAoMapUv ).r', '( 1.0 - texture2D( aoMap, vAoMapUv ).a )');
 
 // Shader families, by definition hash in the shipped materials.
+// The helmet of the Umbarans is a clear dome with a bright rim: the game's pictures of them show the face inside (icon_hologram_UmbaranSoldier). How clear exactly is ours.
+const DOME = '4c9382d2', DOME_CHUNK = `float rim = pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.5); diffuseColor.a = .08 + .75 * rim; outgoingLight += vec3(.55, .75, .8) * rim * .6;
+  #include <opaque_fragment>`;
 const GLASS = '761b693e', RAY = 'cee5dc19', WATER = '0cb98333', FALLS = 'd98f081c', SHIELD = 'a17e5987', HOLO = 'f0d7aa74', SCREEN_ADD = 'ff9530df';
 const SHINY = ['5cda7270', 'ab2dc772'];                 // colour alpha says how mirror-like
 export const CUT = ['b66d6118', 'dc60583e', 'ce563fef'];       // colour alpha cuts holes
@@ -204,7 +207,7 @@ export function applyTextures(root, { indoor = false } = {}) {
       lightMaterial(m, { lit: 1, glow: 0.25 });
       m.needsUpdate = true; return;
     }
-    m.map = loadDDS(dds); if (dds.startsWith('./assets/housing/')) m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping;       // a chunk of ground
+    m.map = loadDDS(dds); if (/^\.\/assets\/(housing|worlds)\//.test(dds)) m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping;       // a chunk of ground
     for (const [re, r] of ROUGH) if (re.test(dds)) { m.roughness = r; break; }
     if (CUTOUT.test(dds) || (indoor && CUT.includes(def))) { m.alphaTest = 0.5; m.alphaToCoverage = true; }
     if (ao) { m.aoMap = loadDDS(ao, { color: false }); m.aoMap.channel = 1; m.aoMapIntensity = 0.8; }
@@ -212,13 +215,16 @@ export function applyTextures(root, { indoor = false } = {}) {
     if (indoor) {
       if (set.tint && def !== TINTED) m.color.setRGB(...set.tint.slice(0, 3).map((v) => v ** 2.2));
       const o2 = { scroll: [set.scrollU ?? 0, set.scrollV ?? 0], gloss: GLOSS.find(([re]) => re.test(dds))?.[1] ?? 0 };
+      if (set.glowPower && /_CG\.dds$/i.test(dds)) o2.glow = set.glowPower;      // "colour and glow": what shines on people and droids
       if (def === 'da7299d3' || (/^c60ee033$/.test(def) && set.glowPower)) o2.glow = Math.max(0.5, set.glowPower ?? 0.5);
       if (/^Coruscant_/.test(root.name)) o2.lit = 0.35;
       if (SHINY.includes(def)) Object.assign(o2, { reflect: Math.max(0.3, set.reflect ?? 0.3), mask: true, gloss: 0.3 });
       if (def === GLASS) { Object.assign(o2, { reflect: set.reflect ?? 0.5, glass: true }); Object.assign(m, { transparent: true, depthWrite: false }); o.castShadow = false; }
+      const dome = def === DOME && /^Char_Umbaran/i.test(dds); if (dome) { Object.assign(m, { transparent: true, depthWrite: false }); o2.reflect = set.reflect ?? 0.5; o.castShadow = false; }
       const { face } = m.userData, chunks = tinted(def, dds, set), { detail } = m.userData; let more = face?.overlay ? { cwaOverlay: { value: loadDDS(face.overlay) } } : undefined;
       if (detail) { chunks.push(...detailChunks(detail)); more = { cwaDetail: { value: loadDDS(detail.file, { color: false }) } }; }
       if (face) { chunks.push(faceChunk({ ...face, eyes: /_CT\.dds$/i.test(dds) && face.eyes })); if (face.overlay) chunks.push(['#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D cwaOverlay;']); }   // only these pictures mark the iris
+      if (dome) chunks.push(['#include <opaque_fragment>', DOME_CHUNK]);
       lightMaterial(m, o2, chunks, more);
       m.needsUpdate = true; return;
     }
