@@ -25,15 +25,6 @@
 >
 > Patina is unofficial. It is neither affiliated with nor supported by The Walt Disney Company, Lucasfilm, or Daybreak Game Company, formerly Sony Online Entertainment.
 
-## What it does
-
-| | |
-|---|---|
-| 🏛️ **Shared hub** | A 3D world in the browser where players see each other, walk around and chat |
-| 🎮 **Minigames** | Tower defense, space combat, duels (alone or against another player) and smaller arcade games |
-| 🏠 **Houses** | Lots to furnish and decorate |
-| 🔐 **Accounts** | Registration, login, and characters saved on the server |
-
 ## How it works
 
 | Component | Technology | What it does |
