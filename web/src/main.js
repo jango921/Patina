@@ -25,7 +25,7 @@ import { addEffect, clearEffects, updateEffects } from './effects.js';
 import { audioRoom, audioState, audioTap, hushRoom, loadingMusic, setVolumes, updateAudio } from './audio.js';
 import { sayNow, updateVoices, voicesFor } from './voices.js';
 import { settle, whenTitle } from './tournament.js';
-import { clearPeople, fillRoom, marker, movingProp, people, playerTag, HIGHER, pushOut, updatePeople, poke } from './people.js';
+import { clearPeople, fillRoom, marker, movingProp, people, playerTag, HIGHER, NAME_AT, NAME_LINE, pushOut, updatePeople, poke } from './people.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Lift, Lifts } from './lift.js';
 import { Flybys } from './flybys.js';
@@ -409,14 +409,15 @@ async function boot() {
 
   player = new Player(camera, renderer.domElement, scene, new Octree(), { feet: [0, 0, 0], yaw: 0, killY: -1e9, avatar });
   player.invert = settings.invert;
+  const NAME_FAR = 5; let nameSize = 1;                 // the distance at which his own name has its true size, and how much larger it is now
   let myName = null;                                    // the name the player panel and the chat use, after a title won in a tournament
-  whenTitle((title) => { if (myName) { scene.remove(myName); myName.material.map.dispose(); myName.material.dispose(); } scene.add(myName = playerTag(NAME, title, ROLE)); });
+  whenTitle((title) => { if (myName) { scene.remove(myName); myName.material.map.dispose(); myName.material.dispose(); } scene.add(myName = playerTag(NAME, title, ROLE)); nameSize = 1; });
   let hud = null; others = createOthers({ renderer, scene, camera, player, say: sayError });
   onLook(() => takePortrait(avatar).then(() => hud?.send('playerPanel', 'updatePlayerName', NAME)));   // makes the panel fetch the picture again
   const pick = setupPicking(player);
   hudEl.hidden = false;                                   // it has to be laid out to load; the loading screen is over it
   hudReady = loadingReady.then(() => createHud(pick, (view) => player.present(view), (name) => { player.avatar.emote?.(name); others.tell({ t: 'emote', name }); }, (slot) => { if (slot === 0 && !busy && !defense && !player.fly) { const n = attack(); if (n >= 0) others.tell({ t: 'attack', n }); } })).then((h) => { hud = h; }, (e) => console.warn('HUD failed', e));
-  hudReady.then(() => createChat(() => !busy && !anyOpen(), (v) => { v.copy(player.avatar.root.position).y += 2.15 + HIGHER(ROLE); })).then(() => createBubbles(scene)).catch((e) => console.warn('chat failed', e));
+  hudReady.then(() => createChat(() => !busy && !anyOpen(), (v) => { v.copy(myName.position).y += (NAME_LINE / 2 + HIGHER(ROLE)) * nameSize; })).then(() => createBubbles(scene)).catch((e) => console.warn('chat failed', e));
   windowsReady = Promise.all([hudReady.then(readWindows), readySabers().then((g) => (renderer.extensions.has('KHR_parallel_shader_compile') ? renderer.compileAsync(g, camera, scene) : void renderer.compile(g, camera, scene)))]).catch((e) => console.warn('getting ready failed', e));
   houseHooks({ load: loadGlb, ask: sayError, settings: () => hud?.openOptions(HOUSE_PAGE), howTo, camera, player, menus: closeMenu, askFirst: (text, yes) => ask(text, { yes }), go: (to) => { if (!busy && !defense) enterRoom(to).catch((e) => { console.error(e); return enterRoom('Veranda'); }); } });
   if (back) recallAll(back.log);
@@ -424,6 +425,16 @@ async function boot() {
   await enterRoom(ROOM_NAMES[start] || lotOf(start) ? start : 'Veranda'); hudReady.then(settle);
 
   window.cwa = { others, audioState, audioTap, player, sky, people, interactables, renderer, scene, camera, draw, THREE, enterRoom, get room() { return room; }, get doors() { return doors; }, get hud() { return hud; }, get busy() { return busy; }, openDefense, openFlight, openDuel, closeDefense, openStages, openMissions, get defense() { return defense; } };  // handy in the dev console
+
+  // His own name keeps still and keeps its size on the screen, however near the camera is: it hangs on the height the view follows, which
+  // stairs do not shake, and grows with the distance. Its lower edge stays where it is, just over the head.
+  const ahead = new THREE.Vector3();
+  function placeMyName() {
+    const { root } = player.avatar, at = myName.position.copy(root.position), low = NAME_AT - NAME_LINE / 2;
+    at.y = Math.max(player.eye, root.position.y - 0.1) + low;
+    const size = Math.max(0.3, camera.getWorldDirection(ahead).dot(at) - ahead.dot(camera.position)) / NAME_FAR;
+    myName.scale.multiplyScalar(size / nameSize); nameSize = size; at.y += NAME_LINE / 2 * size;
+  }
 
   onChange(reloading);
   const clock = new THREE.Clock();
@@ -441,7 +452,7 @@ async function boot() {
     fountain?.update(dt);
     LIGHT.cwaTime.value += dt; updateScreens(dt);
     myName.visible = !windows && player.avatar.root.visible;   // out of the way of windows
-    myName.position.copy(player.avatar.root.position).y += 2.05;
+    placeMyName();
     updateBubbles(dt, windows); draw(); if (windows) stopTyping(); 
     const feet = player.feet;
     updateAudio(dt, feet, player.yaw); updateVoices(dt, feet, people());

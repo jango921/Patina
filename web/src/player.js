@@ -43,6 +43,9 @@ export class Player {
     };
     dom.addEventListener('mousedown', e => { if (e.button === 2) { this.turning = true; this.drag = [e.clientX, e.clientY]; hold(); } });
     addEventListener('mouseup', e => { if (e.button === 2) this.endTurn(); });
+    // Both buttons held: he runs where the view looks, and the mouse steers him. Counted as a key, so whatever lets go of the keys stops him too.
+    dom.addEventListener('mousedown', e => { if (this.turning && (e.buttons & 3) === 3) this.keys.add('BothButtons'); });
+    addEventListener('mouseup', e => { if ((e.buttons & 3) !== 3) this.keys.delete('BothButtons'); });
     document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === dom) { if (!this.turning && !this.orbiting) document.exitPointerLock(); } else this.endTurn(); });
     dom.addEventListener('pointerdown', e => { this.looked = false; if (e.pointerType !== 'mouse' || e.button === 0) this.drag = [e.clientX, e.clientY]; });
     addEventListener('pointerup', () => { if (this.turning) return; this.drag = null; this.endTurn(); });
@@ -83,7 +86,7 @@ export class Player {
 
   endTurn() {
     if (!this.turning && !this.orbiting) return;
-    this.turning = this.orbiting = false; this.drag = null; document.documentElement.classList.remove('turning');
+    this.turning = this.orbiting = false; this.drag = null; this.keys.delete('BothButtons'); document.documentElement.classList.remove('turning');
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -176,7 +179,7 @@ export class Player {
 
   step(dt) {
     const k = this.keys, on = (...c) => this.enabled && !this.fly && c.some(x => k.has(x)) ? 1 : 0;
-    const f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown');
+    const f = on('KeyW', 'ArrowUp', 'BothButtons') - on('KeyS', 'ArrowDown');
     const r = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft');
     const len = Math.hypot(f, r) || 1, sp = on('ShiftLeft', 'ShiftRight') ? SPRINT : RUN;
     this.sprinting = sp === SPRINT;                        // what he means to do: in a turn he slows down for a moment, but goes on sprinting
@@ -241,7 +244,7 @@ export class Player {
   soar(dt) {
     if (!this.fly) { this.aloftAt = null; return; }
     const at = this.aloftAt ??= this.camera.position.clone(), on = (...c) => +(this.enabled && c.some((x) => this.keys.has(x)));
-    const go = new THREE.Vector3(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), 0, on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp')).applyQuaternion(this.camera.quaternion); go.y += on('Space');
+    const go = new THREE.Vector3(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), 0, on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp', 'BothButtons')).applyQuaternion(this.camera.quaternion); go.y += on('Space');
     if (go.lengthSq()) at.addScaledVector(go.normalize(), dt * (on('ShiftLeft', 'ShiftRight') ? 2 : 1) * RUN).clamp(...this.fly);
     this.camera.position.copy(at); this.avatar.root.visible = true;
   }

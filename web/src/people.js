@@ -113,26 +113,33 @@ const LINE = 0.196;                                      // height of a name, me
 // right are measured from a recording of the original (youtube 2rxUBL9GCAg at 0:08 and 0:28), which has no border round the letters.
 const THIN = 0.02, SHADOW = 0.035;                       // in letter heights: taken off the strokes, and how far the shadow falls
 const lettering = await (await fetch('./assets/ui/namefont.json')).json();
-// An administrator is what the original called an Enforcer: his red (Display.NameColorEnforcer), his logo (GmIconImageId) at its size (GmIconScale, metres).
-// That the logo stands left of the name and the title above it is ours.
-const LOGO = 0.25, logo = new Image(); logo.src = './assets/ui/enforcer.png'; await logo.decode().catch(() => console.warn('no enforcer logo'));
-export const HIGHER = (role) => (role === 'admin' ? LINE : 0);          // how much taller his name is than others'
+// An administrator is what the original called an Enforcer: his red (Display.NameColorEnforcer), his logo (GmIconImageId).
+// That the logo stands left of the name, as tall as its letters, the title above it and the dark edge round the letters are ours.
+const logo = new Image(); logo.src = './assets/ui/enforcer.png'; await logo.decode().catch(() => console.warn('no enforcer logo'));
+const EM = 80, PAD = 10, BASE = 72, TALL = 96;            // a written line, in pixels: letter size, border, where the letters stand, height
+const CAP = -Math.min(...lettering.glyphs.M[1].match(/-?[\d.]+/g).filter((_, i) => i % 2).map(Number)) * EM;      // height of a capital
+const ABOVE = 0.85, SMALL = 1, EDGE = 0.065;            // the title over the name: room and size, in lines; the dark edge in letter heights
+export const HIGHER = (role) => (role === 'admin' ? LINE * ABOVE : 0);          // how much taller his name is than others'
+export const NAME_AT = 2.05, NAME_LINE = LINE;            // the middle of a name over the feet, metres
 export function playerTag(name, title, role) {
   const text = `${title ?? ''} ${name}`.trim(); if (role !== 'admin') return nameTag(text, 'member');
-  const own = written(text, 'enforcer'), over = written('<Enforcer>', 'enforcer'), side = Math.round(LOGO / LINE * own.height), c = document.createElement('canvas'), g = c.getContext('2d');
-  c.width = Math.max(own.width + side * 2, over.width); c.height = own.height * 2.25;
-  g.drawImage(over, (c.width - over.width) / 2, 0); g.drawImage(own, (c.width - own.width) / 2, own.height);
-  if (logo.naturalWidth) g.drawImage(logo, (c.width - own.width) / 2 - side, own.height * 1.5 - side / 2 + 2, side, side);
-  const tag = asTag(c); tag.scale.multiplyScalar(c.height / own.height); tag.center.set(0.5, 1 - 1.5 / 2.25); return tag;      // its place is the middle of the name, as for everybody
+  const own = written(text, 'enforcer', EDGE), over = written('<Enforcer>', 'enforcer', EDGE), c = document.createElement('canvas'), g = c.getContext('2d');
+  const side = logo.naturalWidth ? Math.round(CAP * 1.3) : 0, gap = side && Math.round(EM * 0.12), up = Math.round(TALL * ABOVE), w = over.width * SMALL;
+  c.width = Math.max(own.width + side + gap, w); c.height = TALL + up; g.imageSmoothingQuality = 'high';
+  const left = (c.width - own.width - side - gap) / 2;      // logo and name together stand in the middle
+  g.drawImage(over, (c.width - w) / 2, up + BASE - CAP - TALL * SMALL, w, TALL * SMALL); g.drawImage(own, left + side + gap, up);
+  if (side) { g.shadowColor = '#000'; g.shadowOffsetX = g.shadowOffsetY = SHADOW * EM; g.drawImage(logo, left, up + BASE - CAP / 2 - side / 2, side, side); }
+  const tag = asTag(c); tag.scale.multiplyScalar(c.height / TALL); tag.center.set(0.5, TALL / 2 / c.height); return tag;      // its place is the middle of the name, as for everybody
 }
 export const nameTag = (text, who = 'npc') => asTag(written(text, who));
-function written(text, who) {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), size = 80, pad = 10;
+function written(text, who, edge = 0) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), size = EM, pad = PAD;
   const letters = [...text].map((ch) => lettering.glyphs[ch] ?? lettering.glyphs[' '] ?? [0.3, '']);
-  c.width = Math.ceil(letters.reduce((w, [a]) => w + a, 0) * size) + pad * 2; c.height = 96;
+  c.width = Math.ceil(letters.reduce((w, [a]) => w + a, 0) * size) + pad * 2; c.height = TALL;
   const one = document.createElement('canvas'), h = one.getContext('2d'); one.width = c.width; one.height = c.height;      // the letters alone, in one colour
-  const each = (draw) => { h.setTransform(size, 0, 0, size, pad, 72); for (const [a, d] of letters) { draw(new Path2D(d)); h.translate(a, 0); } h.setTransform(1, 0, 0, 1, 0, 0); };
+  const each = (draw) => { h.setTransform(size, 0, 0, size, pad, BASE); for (const [a, d] of letters) { draw(new Path2D(d)); h.translate(a, 0); } h.setTransform(1, 0, 0, 1, 0, 0); };
   const paint = (color) => { h.globalCompositeOperation = 'source-in'; h.fillStyle = color; h.fillRect(0, 0, one.width, one.height); };
+  if (edge) { h.lineJoin = 'round'; h.lineWidth = edge; each((p) => h.stroke(p)); paint('#200000'); g.drawImage(one, 0, 0); h.globalCompositeOperation = 'source-over'; h.clearRect(0, 0, one.width, one.height); }
   each((p) => h.fill(p, 'evenodd'));
   h.globalCompositeOperation = 'destination-out'; h.lineWidth = THIN; each((p) => h.stroke(p));
   paint('#000'); g.drawImage(one, SHADOW * size, SHADOW * size); paint(lettering.colors[who]); g.drawImage(one, 0, 0); return c;
