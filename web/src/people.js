@@ -13,6 +13,7 @@ import { arm3rd } from './looks.js';
 import { BLOCK, emptyHall, enact, force, greet, idleAt, join, saysIn, updateCrowd } from './crowd.js';
 import { dice, now } from './shared.js';
 import { VISITORS } from './visitors.js';
+import { TALKS } from './talks.js';
 import { fadeFlash, flash } from './roomlight.js';
 import { addEffect, bolt, clearBolts, cutTrail } from './effects.js';
 
@@ -22,9 +23,17 @@ const placed = ([ox, oy, oz]) => (name, x, y, z, dx, dz, more) => [name, x - ox,
 const zone = placed([136, 10, 380]), hall = placed([1281, 10, 257]), archive = placed([1724, 10, 1694]), shop = placed([-348, 10, 1784]), lounge = placed([-115, 10, 1266]), hangar = placed([193, 10, -191]),
   war = placed([641, 10, 1]), chamber = placed([1480, 70, 906]), club = placed([783, 10, 680]), GUARD = 'CloneGuard', guest = (name, ...at) => club('Guest_' + name, ...at);
 const veranda = (name, x, y, z, dx, dz) => [name, z - 1563, 916 - x, z - 1563 + dz, 916 - x - dx, y - 150 + 0.6];   // the Veranda is turned a quarter
+// The Republic Outposts are one and the same building, turned differently on each planet. [origin x, floor y, z, the way in x, z]; people stand in it by metres inward and to the right, looking likewise.
+// Umbara is as filmed (youtube.com/watch?v=QvhIoO2rzMk): Rex in the gateway, Kix at the medical table, clones at the consoles, a guard at either side of the gate, a clone with a datapad by the AT-RTs.
+// Of Carlac only Wolffe is known; his place and his two guards are ours. Felucia and Ryloth had clones, too (Captain Carg, Trooper Parsec, Boss), but nothing shows how they looked: they are left out.
+const post = (ox, oy, oz, fx, fz) => (name, i, r, di, dr, more) => { const x = ox + i * fx - r * fz, z = oz + i * fz + r * fx; return [name, x, z, x + di * fx - dr * fz, z + di * fz + dr * fx, oy + 2.6, more]; };
+const umbara = post(85, 1, 55, -0.499, -0.866), carlac = post(56, 0, 42, -0.642, -0.767);
 // [model, x, z, looks toward x, z, start height for finding the floor, more]
 const CAST = {
   // the six shopkeepers first (KEEPERS and voices.js go by place in the list)
+  Umbara: [umbara('CaptainRex', 11.4, -4, 1, 0), umbara('Kix', 29.4, -10.9, -1, 0.5), umbara('ConsoleCloneB', 20.4, -10, 0.5, -1), umbara('CloneBare', 21.6, -11.4, 0.5, -1), umbara('ConsoleCloneA', 23.2, -10.4, 0, -1), umbara('ConsoleClone', 19, 11.3, 0, 1), umbara('ConsoleCloneA', 21.5, 11.3, 0, 1),
+    umbara('OutpostGuard', -2.5, 9.6, 0, -1), umbara('OutpostGuard', -2.5, -9.6, 0, 1), umbara('HallDataPad', -26, 20.5, 1, -0.5), ...[-9, -14, -19].map((i) => umbara('ATRT', i, 24.5, -0.6, -0.8)), ['Fives', 320.7, 340.2, 319, 338.5, 3]],
+  Carlac: [carlac('CommanderWolffe', 11.4, -4, 1, 0), carlac('WolfpackGuard', -2.5, 9.6, 0, -1), carlac('WolfpackGuard', -2.5, -9.6, 0, 1)],
   Veranda: [['ShopDroid', -21.2, -4.9, -21.2, 5, 30.5], ['ShopDroidGold', -7, 1.9, -7, 12], ['ShopDroidRed', -44.2, 23.8, -44.2, 34], ['ShopDroidSilver', -4.4, -4.9, -4.4, 5, 30.5], ['ShopDroidEP216', 18.6, 26, 18.6, 36], ['ShopDroidBlack', -19.2, 1.9, -19.2, 12],
     veranda(GUARD, 917.18, 178.45, 1566.13, 0, -1), veranda(GUARD, 898, 172.45, 1561.6, -1, 0), veranda(GUARD, 917.18, 178.45, 1527.44, 0, 1), veranda(GUARD, 898, 172.45, 1532.5, -1, 0)],
   Hallway: [...[[1316.58, 248.66, -1], [1316.58, 258.17, -1], [1316.58, 270.47, -1], [1316.58, 279.81, -1], [1245.42, 270.47, 1], [1245.42, 279.81, 1], [1245.42, 248.66, 1], [1245.42, 258.17, 1]].map(([x, z, dx]) => hall(GUARD, x, 10.04, z, dx, 0)),
@@ -132,6 +141,8 @@ export function playerTag(name, title, role) {
   const tag = asTag(c); tag.scale.multiplyScalar(c.height / TALL); tag.center.set(0.5, TALL / 2 / c.height); return tag;      // its place is the middle of the name, as for everybody
 }
 export const nameTag = (text, who = 'npc') => asTag(written(text, who));
+// A name with a second line under it, as large as the name (filmed with Fives); its place is the middle of both.
+function twoLines(a, b) { const l = [written(a, 'npc'), written(b, 'npc')], c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.max(l[0].width, l[1].width); c.height = TALL * 2; l.forEach((x, i) => g.drawImage(x, (c.width - x.width) / 2, i * TALL)); const tag = asTag(c); tag.scale.multiplyScalar(2); tag.center.set(0.5, 0.25); return tag; }
 function written(text, who, edge = 0) {
   const c = document.createElement('canvas'), g = c.getContext('2d'), size = EM, pad = PAD;
   const letters = [...text].map((ch) => lettering.glyphs[ch] ?? lettering.glyphs[' '] ?? [0.3, '']);
@@ -219,7 +230,7 @@ export async function fillRoom(id, octree, scene) {
     else { root.position.set(x, top - floor.distance, z); root.rotation.y = Math.atan2(lx - x, lz - z); root.scale.setScalar(more.size ?? 1); }
     if (HOLDS[name]) await arm3rd(root, HOLDS[name]).catch((e) => console.warn('nothing in hand', name, e));
     if (mine !== turn) return;
-    const { mixer, act } = animate(root, g.animations), p = { name, slot, stage, root, mixer, act, more: Object.keys(act).filter((k) => k !== 'idle' && k !== 'trick' && k !== 'dance' && !ON_CLICK.includes(name)), now: 'idle', voiced: speaks(id, slot), speak: 0 };
+    const { mixer, act } = animate(root, g.animations), p = { name, slot, stage, root, mixer, act, more: Object.keys(act).filter((k) => k !== 'idle' && k !== 'trick' && k !== 'dance' && !ON_CLICK.includes(name)), now: 'idle', voiced: speaks(id, slot) || !!TALKS[name], speak: 0 };
     if (more.dance && act.dance) { act.idle = act.dance; p.more = []; }
     if (more.chat || more.way || more.beside || more.behind) { p.more = []; p.crowd = true; }
     p.apart = more.apart;                                 // his clip puts him somewhere beside the spot he is placed on
@@ -241,8 +252,8 @@ export async function fillRoom(id, octree, scene) {
     }
     if (name === 'KitFisto') scene.add(p.icon = marker('minigame_logo_speederbikeracing_128.dds', 1.5));
     if (name === 'CaptainBreaker') scene.add(p.icon = marker('minigame_logo_transport_128.dds', 1.5));
-    const called = p.shop ? KEEPER_NAMES[p.shop] : NAMES[name];
-    if (called) scene.add(p.tag = nameTag(called));
+    const called = p.shop ? KEEPER_NAMES[p.shop] : TALKS[name]?.name ?? NAMES[name];
+    if (called) scene.add(p.tag = TALKS[name]?.under ? twoLines(called, TALKS[name].under) : nameTag(called));
     placeTags(p);
   }));
 }

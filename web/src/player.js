@@ -82,6 +82,13 @@ export class Player {
     this.view = view;
     if (view) { this.zoom = view.zoom; this.setAside(); }
   }
+  // The view goes to the front of the one he talks to, who stands a little right of the middle, seen down to the belt (as filmed). null: back.
+  face(root) {
+    if (!root) { this.facing = null; return; }
+    const way = new THREE.Vector3(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y)), at = root.position.clone(); at.y += 1.45;
+    const d = Math.min(2.3, (this.octree.rayIntersect(new THREE.Ray(at, way))?.distance ?? 9) - 0.2), eye = at.clone().addScaledVector(way, d); at.addScaledVector(new THREE.Vector3(-way.z, 0, way.x), 0.25); at.y -= 0.15;
+    this.vel.set(0, this.vel.y, 0); this.facing = { eye, at };
+  }
   setAside() { if (this.view) this.camera.setViewOffset(innerWidth, innerHeight, -innerWidth * this.view.aside, 0, innerWidth, innerHeight); }
 
   endTurn() {
@@ -279,6 +286,7 @@ export class Player {
     this.camDist = dist < this.camDist ? dist : THREE.MathUtils.damp(this.camDist, dist, 6, dt);
     this.camera.position.copy(target).addScaledVector(back, this.camDist);
     this.camera.lookAt(target);
+    if (this.facing) { this.camera.position.copy(this.facing.eye); this.camera.lookAt(this.facing.at); this.camDist = 0; }      // he talks to someone
     root.visible = this.camDist > 0.8;
     this.soar(dt);
   }

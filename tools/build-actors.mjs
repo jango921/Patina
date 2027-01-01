@@ -17,6 +17,7 @@ const real = (map, n) => map.get(n.toLowerCase());
 
 // name: [parts (.adr), clips { name: gr2 }, look (texture name listed in the .adr)]
 const BODY = 'Char_HumanMaleBody_', LADY = 'Char_HumanFemaleBody_';
+const outfit = (...l) => ['Char_HumanMaleBody', ...l.map((x) => { const [p, look] = x.split(' '), part = 'Wear_Human_Male_' + p, s = (readAdr(join(EX, 'adr', part + '.adr')).swaps[0] ?? []).find((y) => y.slot === 'texture' && y.label === look); if (!s) throw new Error('no look ' + x); return [part, s.name, null, null, s.hides]; })];
 const jedi = (n, idle, talk) => [[`Char_${n}Body`, `Char_${n}Head`], { idle, ...(talk && { talk }) }];
 export const ACTORS = {
   Yoda: [['Char_Yoda'], { idle: 'Char_Yoda_Loc_Stand', talk: 'Char_Yoda_Loc_Dialogue_Welcome' }],
@@ -104,6 +105,17 @@ export const ACTORS = {
   // ---- the other rooms, the same way: who is there is from Oxide, the looks are the game's recipes ----
   Joker: ['Grp_HumanMale_cloneBasic04', { idle: BODY + 'Loc_Stand', talk: BODY + 'Amb_DialogTalk_Med' }],
   Spanner: ['Grp_HumanMale_cloneBasic02', { idle: BODY + 'Loc_Stand', talk: BODY + 'Amb_DialogTalk_Loop2' }],
+  // The clones of the Republic Outposts (web/src/people.js). No recipe of the game names them: they wear the outfits sold under their names, as they do in the films of Umbara.
+  CaptainRex: [outfit('Body_CloneRexV2Armor CloneRexV2', 'Hands_CloneSeason4AsymGloves CloneRexV2', 'Feet_CloneSeason4AsymBoots CloneRexV2', 'Head_CloneRexV2Helm CloneRexV2'), { idle: BODY + 'Loc_Stand', talk: BODY + 'Amb_DialogTalk_Med' }],
+  Fives: [outfit('Body_CloneFivesSeason4Suit Fives', 'Hands_CloneFivesSeason4Gloves Fives', 'Feet_CloneFivesSeason4Boots Fives', 'Head_CloneFivesSeason4Helm Fives'), { idle: BODY + 'Loc_Stand', talk: BODY + 'Amb_DialogTalk_Med' }],
+  Kix: [outfit('Body_CloneKixArmor CloneKix', 'Hands_CloneSeason4Gloves CloneKix', 'Feet_CloneSeason4Boots CloneBasic', 'Head_CloneSeason4Helm CloneKix'), { idle: BODY + 'Amb_GuardStand', talk: BODY + 'Amb_DialogTalk_Med' }],
+  CommanderWolffe: [['Char_CommanderWolffe'], { idle: BODY + 'Loc_Stand', talk: BODY + 'Amb_DialogTalk_Med' }],
+  OutpostGuard: [['Char_CloneArcTrooperNPC'], { idle: BODY + 'Loc_BlasterRifle_Stand' }],
+  WolfpackGuard: [['Char_CloneDC15aNPC_Wolfpack'], { idle: BODY + 'Loc_BlasterRifle_Stand' }],
+  ConsoleCloneA: [['Char_CloneNPCNoHelmet', 'Char_CloneHead', ['Cust_Clone_Hair_TopKnot', null, [0.2, 0.14, 0.1, 1]]], { idle: BODY + 'Amb_StandAtConsole' }],
+  ConsoleCloneB: [['Char_CloneNPCNoHelmet', 'Char_CloneHead', ['Cust_Clone_Hair_Caesar', null, [0.2, 0.14, 0.1, 1]]], { idle: BODY + 'Loc_Stand' }],
+  ConsoleClone: [['Char_CloneNPC'], { idle: BODY + 'Loc_Stand' }],
+  ATRT: [['Mount_ATRT'], { idle: 'Mount_ATRT_Loc_StandStill' }, 'Mount_ATRT_CG.dds'],
   CaptainBreaker: ['Grp_CaptainBreaker_MaskOpened', { idle: BODY + 'Loc_Stand', talk: 'Char_CaptainBreakerBody_Amb_DialogTalk_Loop1' }],
   MissileRackClone: ['Grp_CloneMissileRack', { idle: BODY + 'Amb_MissileRackIdle', trick: BODY + 'Amb_MissileRackCatch' }],
   MissileRack: [['Char_MissileRack'], { idle: 'Char_MissileRack_Amb_MissileRackIdle', trick: 'Char_MissileRack_Amb_MissileRackCatch' }],
@@ -235,7 +247,7 @@ function recipe(agr) {
 }
 
 export function build(name, [list, clips, look], dir = OUT) {
-  let hide = 0; if (typeof list === 'string') { list = recipe(list); hide = covered(list); }
+  let hide = 0; if (typeof list === 'string') { list = recipe(list); hide = covered(list); } else if (list.some((p) => p[4])) hide = covered(list);
   const extra = list.map((p) => (Array.isArray(p) ? p : [p])), parts = extra.map((p) => p[0]);
   const defs = parts.map((p) => readAdr(join(EX, 'adr', real(ADR, p + '.adr') ?? p + '.adr')));
   const models = defs.map((d, i) => {

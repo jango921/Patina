@@ -24,13 +24,14 @@ import { LIGHT, setRoomLight } from './roomlight.js';
 import { addEffect, clearEffects, updateEffects } from './effects.js';
 import { audioRoom, audioState, audioTap, hushRoom, loadingMusic, setVolumes, updateAudio } from './audio.js';
 import { sayNow, updateVoices, voicesFor } from './voices.js';
+import { TALKS } from './talks.js';
 import { settle, whenTitle } from './tournament.js';
 import { clearPeople, fillRoom, marker, movingProp, people, playerTag, HIGHER, NAME_AT, NAME_LINE, pushOut, updatePeople, poke } from './people.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Lift, Lifts } from './lift.js';
 import { Flybys } from './flybys.js';
 import { breathe, buildOctree, patchTree, warmUp } from './slowly.js';
-import { isWorld, openGalaxyMap, talkToBreaker, worldHooks } from './worlds.js';
+import { isWorld, openGalaxyMap, talkTo, talkToBreaker, worldHooks } from './worlds.js';
 import { boundsOf, clickHouse, crowd, editing, enterHouse, flying, houseHooks, keepIn, leaveHouse, lotOf, lotSky, ownerPanel, updateHouse } from './house.js';
 import { createOthers, whenDuel } from './others.js';
 import { closeScreens, pauseScreens, updateScreens } from './screens.js';
@@ -262,6 +263,7 @@ async function buildRoom(id) {
   await fillRoom(id, octree, scene);
   // Sends one to the Galaxy Map
   for (const p of people()) if (p.name === 'CaptainBreaker') p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'talk', title: 'Captain Breaker', run: () => { hush(); talkToBreaker(); } }); });
+  for (const p of people()) if (TALKS[p.name]) p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'talk', title: TALKS[p.name].name, run: () => { hush(); talkTo(p, (r) => player.face(r)); } }); });
   for (const p of people()) if (p.name === 'KitFisto') p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'talk', title: 'Speeder Bike Racing', run: () => { if (sayNow(p, 'Fisto_SB_Intro')) sayError('Speeder Bike Racing is not built yet.'); } }); });
   for (const p of people()) if (p.shop) p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'open', title: SHOPS[p.shop], run: () => openStore(SHOPS[p.shop]) }); });
 }

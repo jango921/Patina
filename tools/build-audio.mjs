@@ -9,6 +9,7 @@ import { ROOMS } from './rooms.mjs';
 import { LOTS } from './housing.mjs';
 import { WORLDS } from './worlds.mjs';
 import { VOICES } from '../web/src/combat/rules.js';
+import { TALKS } from '../web/src/talks.js';
 import { ORIGIN as VERANDA } from './veranda-doors.mjs';
 import { readSounds } from './adr-sounds.mjs';
 import { ACTORS } from './build-actors.mjs';
@@ -73,6 +74,7 @@ for (const [id, { zone }] of Object.entries(LOTS)) {
 // the planets of the Galaxy Map, whole, and the guns of their enemies
 for (const [id, { zone }] of Object.entries(WORLDS)) { const { x, z } = JSON.parse(readFileSync(join(EX, `../web/assets/worlds/${id}.scene.json`))).world; rooms[id] = areasIn(zone, [x[0], z[0], x[1], z[1]], 0, (p) => p.map(round), [300, 300]); }
 for (const g of Object.values(JSON.parse(readFileSync(join(EX, '../web/assets/worlds/foes.json'))).guns)) g.sounds.forEach(use);
+for (const t of Object.values(TALKS)) for (const [, id] of t.lines) use(id);
 for (const v of Object.values(VOICES)) for (const id of Object.values(v).flat()) use(id);
 // the fountain brings its own sound: effect "EFX_Water_VerandaFountain"
 const fountain = [...EFFECTS.values()].find((e) => e.name === 'EFX_Water_VerandaFountain');

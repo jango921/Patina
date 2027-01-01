@@ -1,9 +1,10 @@
 // The Galaxy Map (GalaxyMapWindow.swf) and the map of a planet (Atlas.swf): the original windows, and what they ask for, from ScriptsBase.lua (GalaxyMapWindow, AtlasHandler).
 // Of its eight places four can be visited, and the Temple. Geonosis, Dathomir and Iceberg Three were missions, which are not built yet.
-import { closeWindow, isOpen, openWindow } from './windows.js';
+import { closeWindow, isOpen, movieOf, openWindow } from './windows.js';
 import { play, windowSound } from './audio.js';
 import { label } from './text.js';
 import { sayError } from './messages.js';
+import { ANSWERS, TALKS } from './talks.js';
 
 export const WORLDS = { Umbara: 19, Carlac: 34, Felucia: 36, Ryloth: 15 };      // number of each in the Galaxy Map
 const TEMPLE = 24, hooks = { go: () => {}, room: () => null, where: () => null };
@@ -23,6 +24,26 @@ export function talkToBreaker() {
     if (kind === 'lua' && /^DialogHandler:(Hide|hide|endDialog)$/.test(a)) setTimeout(() => closeWindow('talk'));
     return null;
   }, ready(m) { m.call('setDialogText', label(BREAKER.text)); m.call('setDialogResponse', 0, label(BREAKER.answer)); } });
+}
+// The clones at the outposts: line after line, each one spoken. p: who (people.js); face(root or null): turns the view to him and back.
+export function talkTo(p, face) {
+  const t = TALKS[p.name]; if (!t || isOpen('talk')) return;
+  let n = 0, voice = null; const last = () => n === t.lines.length - 1, stop = () => { voice?.then((v) => v?.stop(0.1)); p.speak = 0; };
+  const show = (m) => {
+    const [text, sound] = t.lines[n], at = n; stop(); m.call('setDialogText', label(text));
+    const answers = t.ask && !n || t.mission && last() ? ['yes', 'no'] : last() ? ['close'] : ['next']; answers.forEach((a, i) => m.call('setDialogResponse', i, label(ANSWERS[a])));
+    voice = play(sound); voice.then((v) => { if (v?.duration && n === at && isOpen('talk')) p.speak = v.duration; });
+  };
+  face(p.root);
+  openWindow('talk', { file: 'NpcDialog.swf', w: 800, h: 600, size: 'own', kind: 'dialog', modal: true, alone: true, until: '_root.setDialogText', closed() { stop(); face(null); }, on(kind, a, b) {
+    if (kind !== 'lua') return null;
+    if (/^DialogHandler:(Hide|hide|endDialog)$/.test(a)) setTimeout(() => closeWindow('talk'));
+    if (a === 'DialogHandler:selectOption') setTimeout(() => {
+      const yes = Number(b) === 0; if (yes && !last()) { n++; const m = movieOf('talk'); if (m) show(m); return; }
+      closeWindow('talk'); if (yes && t.mission) sayError('This mission is not built yet.');
+    });
+    return null;
+  }, ready: show });
 }
 export function openGalaxyMap() {
   if (isOpen('galaxy')) return closeWindow('galaxy');
