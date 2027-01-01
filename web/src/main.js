@@ -11,7 +11,7 @@ import { loadCharacter } from './character.js';
 import { openStore } from './store.js';
 import { HOUSE_PAGE, ask, closeMenu, createHud, howTo, showPrompt } from './hud.js';
 import { sayError } from './messages.js';
-import { finishStage, gameTitle, launchGroup, openStages, whenStage, finishMission, openMissions, whenMission, backTo, endPlay, finishDuel, openDuelStages, whenDuelStage, finishCards, openCardStages, whenCardStage } from './games.js';
+import { finishStage, gameTitle, launchGroup, openStages, whenStage, finishMission, openMissions, whenMission, backTo, endPlay, finishDuel, openDuelStages, whenDuelStage, finishRace, openRaces, whenRace, finishCards, openCardStages, whenCardStage } from './games.js';
 import { readWindows, anyOpen, closeWindow, gameOpen, isOpen, openWindow } from './windows.js';
 import { onSetting, settings } from './settings.js';
 import { takePortrait } from './portrait.js';
@@ -264,7 +264,7 @@ async function buildRoom(id) {
   // Sends one to the Galaxy Map
   for (const p of people()) if (p.name === 'CaptainBreaker') p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'talk', title: 'Captain Breaker', run: () => { hush(); talkToBreaker(); } }); });
   for (const p of people()) if (TALKS[p.name]) p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'talk', title: TALKS[p.name].name, run: () => { hush(); talkTo(p, (r) => player.face(r)); } }); });
-  for (const p of people()) if (p.name === 'KitFisto') p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'talk', title: 'Speeder Bike Racing', run: () => { if (sayNow(p, 'Fisto_SB_Intro')) sayError('Speeder Bike Racing is not built yet.'); } }); });
+  for (const p of people()) if (p.name === 'KitFisto') p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'talk', title: 'Speeder Bike Racing', run: () => { hush(); sayNow(p, 'Fisto_SB_Intro'); openRaces(); } }); });
   for (const p of people()) if (p.shop) p.root.traverse((o) => { if (o.isMesh) interactables.push({ mesh: o, label: 'open', title: SHOPS[p.shop], run: () => openStore(SHOPS[p.shop]) }); });
 }
 
@@ -430,6 +430,23 @@ async function closeDuel() { closeDefense(); await setRoomLight(await roomLamps(
 async function leaveDuel() { endPlay(); await closeDuel(); closeWindow('gameend'); openDuelStages(); }
 whenDuelStage(openDuel);
 
+// ---- Speeder Bike Racing ---- the same way (src/sr/)
+async function openRace(stage, challenge = null, extra = {}) {
+  if (busy || defense) return;
+  busy = true; player.enabled = false; player.keys.clear(); showPrompt('');
+  await startLoading();
+  try {
+    const { createRace } = await import('./sr/game.js');
+    document.body.classList.add('td');
+    defense = await createRace({ renderer, stage, challenge, name: NAME, samples: post ? SAMPLES[settings.graphics] : null, shadows: SHADOWS[settings.shadows], gamma: 2 ** (settings.gamma * 0.8), onProgress: setBar, onExit: leaveRace,
+      onEnd: (r) => finishRace(stage, challenge, r, { again: () => defense.act.restart(), leave: leaveRace }), ...extra });
+    defense.update(0); await finishLoading();
+  } catch (e) { console.error('race failed', e); if (defense) await closeDuel(); else { await setRoomLight(await roomLamps()); busy = false; } document.body.classList.remove('td'); document.querySelectorAll('.tdhud, .tdview').forEach((x) => x.remove()); }
+  stopLoading(); if (defense) hushRoom(true);
+}
+async function leaveRace() { endPlay(); await closeDuel(); closeWindow('gameend'); openRaces(); }
+whenRace(openRace);
+
 // ---- Card Assault ---- flat, over the room (src/cards/)
 async function openCardGame(stage) {
   if (busy || defense) return;
@@ -478,7 +495,7 @@ async function boot() {
   const start = back?.room ?? qs.get('room');
   await enterRoom(ROOM_NAMES[start] || isWorld(start) || lotOf(start) ? start : 'Veranda'); hudReady.then(settle);
 
-  window.cwa = { others, audioState, audioTap, player, sky, people, interactables, renderer, scene, camera, draw, THREE, enterRoom, get room() { return room; }, get doors() { return doors; }, get battle() { return battle; }, openGalaxyMap, strike, get hud() { return hud; }, get busy() { return busy; }, openDefense, openFlight, openDuel, closeDefense, openStages, openMissions, get defense() { return defense; } };  // handy in the dev console
+  window.cwa = { others, audioState, audioTap, player, sky, people, interactables, renderer, scene, camera, draw, THREE, enterRoom, get room() { return room; }, get doors() { return doors; }, get battle() { return battle; }, openGalaxyMap, strike, get hud() { return hud; }, get busy() { return busy; }, openDefense, openFlight, openDuel, openRace, closeDefense, openStages, openMissions, get defense() { return defense; } };  // handy in the dev console
 
   // His own name keeps still and keeps its size on the screen, however near the camera is: it hangs on the height the view follows, which
   // stairs do not shake, and grows with the distance. Its lower edge stays where it is, just over the head.

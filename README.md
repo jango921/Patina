@@ -82,6 +82,7 @@ Create an account and press **Play now**. The first start generates the database
 | `npm run test:duel` | Checks the duel rules, alone and between two accounts |
 | `npm run test:cards` | Plays the decks of Card Assault against each other and checks the rules |
 | `npm run test:combat` | Checks the rules of the ground battles and that every enemy has a place to stand |
+| `npm run sim:sr` | Rides every speeder bike track without a browser and checks that each can be finished |
 | `npm run player -- <name>` | Shows a player, or gives a title or administrator role |
 
 </details>

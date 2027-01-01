@@ -20,7 +20,7 @@ const POPULAR = 1, RECENT = 6, ACTION = 2, PUZZLE = 3, DAILY = 4;               
 const CATEGORIES = [                                                    // id, text id, picture
   [POPULAR, 51596, 5808], [ACTION, 51597, 5805], [PUZZLE, 51598, 5809], [DAILY, 51600, 5806], [RECENT, 900006, 5807],
 ];
-export const CARDS = 22; const DUEL = 11, DEFENDER = 15, FIGHTER = 20, CALENDAR = 21;        // the Event Calendar has a logo of the portal's size, and is on the picture of the daily shelf
+export const CARDS = 22; const DUEL = 11, DEFENDER = 15, FIGHTER = 20, CALENDAR = 21, RACE = 23;        // the Event Calendar has a logo of the portal's size, and is on the picture of the daily shelf
 // id, title, file, logo, category, popular, how-to page. Those without a file are in 3D.
 const GAMES = [
   [1, 'Attack Ship', 'HasbroAttackShip', 4911, ACTION, 0, 'HowtoHasbroAttackShip'], [2, 'Blaster Training', 'blastertraining', 1233, ACTION, 1, 'HowtoBlasterTraining'],
@@ -34,6 +34,7 @@ const GAMES = [
   [18, 'Rocket Rescue', 'r2', 1248, ACTION, 0, 'HowtoRocketRescue'], [19, 'Star Typer', 'startyper', 1252, PUZZLE, 0, 'HowtoStarTyper'],
   [DEFENDER, 'Republic Defender', null, 1246, ACTION, 1, 'HowtoRepublicDefender'],       // in 3D: src/td/
   [FIGHTER, 'Starfighter', null, 1251, ACTION, 1, 'HowtoStarfighter'],                  // in 3D: src/sf/
+  [RACE, 'Speeder Bike Racing', null, 1250, ACTION, 1, 'HowtoSpeederbike'],             // in 3D: src/sr/
 ];
 
 // Card Assault (src/cards/) is only there if its cards are: see tools/build-cards.mjs
@@ -61,7 +62,7 @@ let playStage = () => {};
 export const whenStage = (f) => { playStage = f; };
 // ---- what the profile shows: how often and how long each game was played, and the best scores as they came ----
 // The small blue pictures, icon_game_*_blue: the profile of the recording shows this kind.
-const SMALL = { 1: 4905, 2: 1391, 3: 2391, 4: 533, 5: 4459, 6: 3922, 7: 535, 8: 5340, 9: 1231, 10: 883, 11: 368, 12: 885, 13: 887, 14: 542, 16: 5129, 17: 529, 18: 538, 19: 540, [DEFENDER]: 375, [FIGHTER]: 374, [CARDS]: 2159 };
+const SMALL = { 1: 4905, 2: 1391, 3: 2391, 4: 533, 5: 4459, 6: 3922, 7: 535, 8: 5340, 9: 1231, 10: 883, 11: 368, 12: 885, 13: 887, 14: 542, 16: 5129, 17: 529, 18: 538, 19: 540, [DEFENDER]: 375, [FIGHTER]: 374, [RACE]: 371, [CARDS]: 2159 };
 export const groupIcon = (id) => SMALL[id] ?? 0;
 const times = () => { try { return JSON.parse(saves.cwaPlays || '{}'); } catch { return {}; } };
 let run = null;                                           // the game being played: { id, at }
@@ -82,12 +83,12 @@ export const feed = () => wall().map((x) => { const d = new Date(x.at), two = (n
 export const dropFeed = (at) => { saves.cwaFeed = JSON.stringify(wall().filter((x) => String(x.at) !== String(at))); };
 
 // Keeps the best score, pays the credits and gives the experience; returns how many of both.
-export function reward(id, score, pay = null, rises = null) {
+export function reward(id, score, pay = null, rises = null, xp = null) {
   endPlay(); if (score > (best()[id] ?? 0)) saves.cwaFeed = JSON.stringify([{ at: Date.now(), id, score }, ...wall()].slice(0, 50));
   saves.cwaHighScores = JSON.stringify({ ...best(), [id]: Math.max(score, best()[id] ?? 0) });
   const coins = pay ?? Math.min(250, Math.max(0, Math.round(score / 100)));
   if (coins) earn(coins);
-  return [coins, gain(coins, rises)];
+  return [coins, gain(xp ?? coins, rises)];
 }
 let say = () => {}, howTo = () => {}, optionsMenu = () => {};
 export function gameHooks(h) { say = h.say; howTo = h.howTo; optionsMenu = h.optionsMenu; }
@@ -112,7 +113,7 @@ export async function launchGroup(id) {
   if (id === CALENDAR) { closeWindow('portal'); return void openCalendar(); }
   const game = GAMES.find((g) => g[0] === id);
   if (!game) return;
-  if (id === DEFENDER || id === FIGHTER || id === DUEL || id === CARDS) { remember(id); closeWindow('portal'); return void (id === DEFENDER ? openStages() : id === DUEL ? openDuels() : id === CARDS ? openCards() : openMissions()); }
+  if (id === DEFENDER || id === FIGHTER || id === DUEL || id === RACE || id === CARDS) { remember(id); closeWindow('portal'); return void (id === DEFENDER ? openStages() : id === DUEL ? openDuels() : id === RACE ? openRaces() : id === CARDS ? openCards() : openMissions()); }
   remember(id);
   closeWindow('portal');
   if (await openLevels(game)) return;
@@ -222,8 +223,8 @@ function finish(mine, won, score) {
   }, 900);
 }
 
-function endScreen(game, { stage = null, link = 'stage', high: own = null, won, score, lines = [], again, leave, shown = () => {}, pay = null, before = 0, rises = null }) {
-  const [id, title, , logo] = game, group = game.group ?? title, [coins, xp] = reward(id, score, pay, rises), high = own ?? best()[id];
+function endScreen(game, { stage = null, link = 'stage', high: own = null, won, score, lines = [], again, leave, shown = () => {}, pay = null, before = 0, rises = null, experience = null }) {
+  const [id, title, , logo] = game, group = game.group ?? title, [coins, xp] = reward(id, score, pay, rises, experience), high = own ?? best()[id];
   const DATA = {
     'BaseClient.PlayerInfo': [{ Name: NAME, IsMember: 1, Guid: 1 }],
     'BaseClient.MiniGameData': [{ Id: id, Name: stage ?? title, GroupId: id, GroupName: group, GroupIcon: logo, 'Icon ID': logo, 'Members Only': 0 }],
@@ -380,6 +381,21 @@ export function finishDuel(stage, challenge, r, { again, leave }) {
   endScreen(Object.assign([DUEL, title, null, 368], { group: 'LIGHTSABER DUEL' }), { won: r.won, score: r.score, high: duelled()[key] ?? 0, link: challenge ? 'challenge' : 'stage', pay: Math.round(r.score / stage.rate),
     lines: [row('ld_TimeMod', r.seconds, 2), ...(r.quick ? [row('ld_timeBonus', r.quick)] : []), row('ld_accuracy', r.share), ...(r.sure ? [row('ld_accuracyBonus', r.sure)] : []), row('ld_longestWinStreak', r.longest), ...(r.longest ? [row('ld_streakBonus', r.longest * 100)] : [])],
     again: () => { closeWindow('gameend'); again(); }, leave: () => { closeWindow('gameend'); leave(); } });
+}
+
+// ---- Speeder Bike Racing ---- six tracks, each with two challenges (src/sr/). Names, texts and pictures: tools/build-sr.mjs; score, pay and who has won: src/sr/race.js.
+let playRace = () => {}; export const whenRace = (f) => { playRace = f; };
+let RACES = null; const raced = () => { try { return JSON.parse(saves.cwaRaces || '{}'); } catch { return {}; } };        // { stage or stage:challenge: best score }
+export async function openRaces() {
+  event = 0; RACES ??= await (await fetch('./assets/sr/race.json')).json(); await addSounds('./assets/audio-sr.json'); const { stages, challenges: kinds } = RACES, seen = raced(), first = stages.findIndex((s) => !(s.short in seen)), key = (s, c) => `${s.short}:${c.kind}`, row = (o) => duelRow({ BackgroundSwf: 'speeders', 'Help Swf': 'HowtoSpeederbike', ...o });
+  const more = (i) => { const s = stages[i]; return kinds.map((c, k) => row({ MiniGameId: 32000 + i * 10 + k, Name: c.name, Description: c.text, Icon: s.tile, 'Stage Image': s.icon, ShortName: '', LinkName: 'challenge', ParentMiniGameId: 31500 + i, 'Start Sound ID': c.say, 'High Score': seen[key(s, c)] ?? 0, Completed: key(s, c) in seen ? 1 : 0, kind: c.kind })); };
+  return openMap({ group: RACE, name: RACES.title.toUpperCase(), icon: '370', back: 'speeders', more, play: (i, special) => { remember(RACE); begin(RACE); playRace(stages[i], special?.kind ?? null); },
+    rowsOf: { 'BaseClient.PlayerInfo': [{ Name: NAME, IsMember: 1, Guid: 1 }], 'BaseClient.MiniGameGroup': stages.map((s, i) => row({ MiniGameId: 31500 + i, DisplayOrder: i, StageNumber: i + 1, Name: s.title, Description: s.text, Icon: s.tile, 'Stage Image': s.icon, ShortName: s.short, 'Start Sound ID': s.say, 'High Score': seen[s.short] ?? 0, Completed: s.short in seen ? 1 : 0, PlayedCount: s.short in seen ? 1 : 0,
+      New: s.short in seen ? 0 : 1, Next: i === Math.max(0, first) ? 1 : 0, 'Challenges Available': kinds.length, 'Challenges Completed': kinds.filter((c) => key(s, c) in seen).length })) } });
+}
+export function finishRace(stage, challenge, r, { again, leave }) {
+  const key = challenge ? `${stage.short}:${challenge}` : stage.short, title = challenge ? `${stage.title} - ${RACES.challenges.find((c) => c.kind === challenge).name}` : stage.title, high = raced()[key] ?? 0; if (r.won) saves.cwaRaces = JSON.stringify({ ...raced(), [key]: Math.max(r.score, high) });
+  endScreen(Object.assign([RACE, title, null, 370], { group: RACES.title.toUpperCase() }), { won: r.won, score: r.score, high: Math.max(high, r.won ? r.score : 0), link: challenge ? 'challenge' : 'stage', pay: r.pay, experience: r.won ? 25 : 0, lines: [], again: () => { closeWindow('gameend'); again(); }, leave: () => { closeWindow('gameend'); leave(); } });
 }
 
 // ---- Card Assault ---- a map with two nodes, the campaign of two series and the deck building (src/cards/). Cards, stages and pictures: tools/build-cards.mjs.

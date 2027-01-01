@@ -68,7 +68,7 @@ const MAIN = /* glsl */`
   if (cwaFlash.w > 0.) { vec3 to = cwaFlash.xyz - vCwaPos; float x = length(to) / cwaFlashInk.w; lamps += cwaFlashInk.rgb * cwaFlash.w * clamp(1. - x * x, 0., 1.) * max(dot(N, normalize(to)), 0.); }
   if (cwaIndoor > .5) {
     float ao = 1.;
-    #ifdef USE_AOMAP
+    #if defined(USE_AOMAP) && !defined(CWA_LAID)
       ao = 1. - texture2D(aoMap, vAoMapUv).a;
     #endif
     float sunlit = max(dot(N, cwaSunDir), 0.);

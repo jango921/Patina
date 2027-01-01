@@ -20,6 +20,7 @@
 !/tools/package.json
 !/tools/package-lock.json
 !/tools/duel-stages.json
+!/tools/sr-films.json
 !/tools/oxide-items.json
 
 # web: no web/assets, web/art, web/Runtime (all made from the game's files)

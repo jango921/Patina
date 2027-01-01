@@ -101,6 +101,12 @@ function faceChunk({ eyes, overlay }) {
   #endif`];
 }
 
+// The ice and the halls of Orto Plutonia's race tracks: the second picture is no shade but the snow lying on them, its alpha says where.
+const LAID = /snowdetail_bbe/i, LAID_CHUNK = `#include <map_fragment>
+  #ifdef USE_AOMAP
+    { vec4 laid = texture2D(aoMap, vAoMapUv); diffuseColor.rgb = pow(mix(cwaToGamma(diffuseColor.rgb), laid.rgb, laid.a), vec3(2.2)); }
+  #endif`;
+
 const unlitVertex = `varying vec2 vUv; varying vec3 vN, vP;
 void main(){ vUv = uv; mat4 M = modelMatrix;
   #ifdef USE_INSTANCING
@@ -207,23 +213,26 @@ export function applyTextures(root, { indoor = false } = {}) {
       lightMaterial(m, { lit: 1, glow: 0.25 });
       m.needsUpdate = true; return;
     }
-    m.map = loadDDS(dds); if (/^\.\/assets\/(housing|worlds)\//.test(dds)) m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping;       // a chunk of ground
+    m.map = loadDDS(dds); if (/^\.\/assets\/(housing|worlds|sr)\//.test(dds)) m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping;       // a chunk of ground
     for (const [re, r] of ROUGH) if (re.test(dds)) { m.roughness = r; break; }
     if (CUTOUT.test(dds) || (indoor && CUT.includes(def))) { m.alphaTest = 0.5; m.alphaToCoverage = true; }
     if (ao) { m.aoMap = loadDDS(ao, { color: false }); m.aoMap.channel = 1; m.aoMapIntensity = 0.8; }
     if (glow) { m.emissiveMap = loadDDS(glow); m.emissive.set(0x9ff5f0); m.emissiveIntensity = 1.3; }
     if (indoor) {
       if (set.tint && def !== TINTED) m.color.setRGB(...set.tint.slice(0, 3).map((v) => v ** 2.2));
+      const sheer = /^(coruscant|ortoplutonia)_.*(scrolling_alpha|powergrid)|^generic_finshgate/i.test(dds); if (sheer) { Object.assign(m, { transparent: true, depthWrite: false }); o.castShadow = false; }          // running arrows, lines of light and the floor of energy on the race tracks: seen as far as the picture's alpha says
       const o2 = { scroll: [set.scrollU ?? 0, set.scrollV ?? 0], gloss: GLOSS.find(([re]) => re.test(dds))?.[1] ?? 0 };
       if (set.glowPower && /_CG\.dds$/i.test(dds)) o2.glow = set.glowPower;      // "colour and glow": what shines on people and droids
       if (def === 'da7299d3' || (/^c60ee033$/.test(def) && set.glowPower)) o2.glow = Math.max(0.5, set.glowPower ?? 0.5);
       if (/^Coruscant_/.test(root.name)) o2.lit = 0.35;
+      if (sheer) Object.assign(o2, /powergrid/i.test(dds) ? { lit: 0.6, glow: 0.2 } : { lit: 1, glow: 0.4 });
       if (SHINY.includes(def)) Object.assign(o2, { reflect: Math.max(0.3, set.reflect ?? 0.3), mask: true, gloss: 0.3 });
       if (def === GLASS) { Object.assign(o2, { reflect: set.reflect ?? 0.5, glass: true }); Object.assign(m, { transparent: true, depthWrite: false }); o.castShadow = false; }
       const dome = def === DOME && /^Char_Umbaran/i.test(dds); if (dome) { Object.assign(m, { transparent: true, depthWrite: false }); o2.reflect = set.reflect ?? 0.5; o.castShadow = false; }
       const { face } = m.userData, chunks = tinted(def, dds, set), { detail } = m.userData; let more = face?.overlay ? { cwaOverlay: { value: loadDDS(face.overlay) } } : undefined;
       if (detail) { chunks.push(...detailChunks(detail)); more = { cwaDetail: { value: loadDDS(detail.file, { color: false }) } }; }
       if (face) { chunks.push(faceChunk({ ...face, eyes: /_CT\.dds$/i.test(dds) && face.eyes })); if (face.overlay) chunks.push(['#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D cwaOverlay;']); }   // only these pictures mark the iris
+      if (LAID.test(ao ?? '')) { (m.defines ??= {}).CWA_LAID = ''; chunks.push(['#include <map_fragment>', LAID_CHUNK], ['#include <aomap_fragment>', '']); }
       if (dome) chunks.push(['#include <opaque_fragment>', DOME_CHUNK]);
       lightMaterial(m, o2, chunks, more);
       m.needsUpdate = true; return;

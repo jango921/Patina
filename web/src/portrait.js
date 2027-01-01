@@ -83,7 +83,8 @@ export function figure(m, make) {
 
 // A set in the shop, where the game drew it in 3D (InventoryScreen.ShowItemGroup): `who` from looks.js mannequin(), turning like the figure above; or, for furniture, the set's picture.
 // path: the part of the window it stands in. Gives { hide, close }.
-export function showcase(m, path, { who = null, image = null }) {
+// see: { from, at, angle } another place for the camera than in front of a figure's whole height.
+export function showcase(m, path, { who = null, image = null, see = null }) {
   const out = document.createElement('canvas'), pen = out.getContext('2d'), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(12, 1, 0.5, 60), start = performance.now(), dpr = Math.min(devicePixelRatio || 1, 2);
   let on = true, hidden = false, then = start; out.className = 'figure'; m.player.parentNode.append(out);
   scene.add(new THREE.HemisphereLight(0xdfeaff, 0x8a7460, 1.5)); const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(-1, 2.2, -3); scene.add(key);
@@ -91,13 +92,13 @@ export function showcase(m, path, { who = null, image = null }) {
   const step = (now) => {
     if (!on || m.closed) return; requestAnimationFrame(step);
     const at = m.place(path); out.style.display = !at || hidden ? 'none' : ''; if (!at || hidden) return;
-    const w = at.right - at.left, h = (at.bottom - at.top) * 0.84, wide = Math.round(w * dpr), high = Math.round(h * dpr); if (wide < 2 || high < 2) return;      // the price stands below
+    const w = at.right - at.left, h = (at.bottom - at.top) * (see ? 1 : 0.84), wide = Math.round(w * dpr), high = Math.round(h * dpr); if (wide < 2 || high < 2) return;      // the price stands below
     if (out.width !== wide || out.height !== high) { out.width = wide; out.height = high; }
-    Object.assign(out.style, { left: at.left + 'px', top: at.top + 'px', width: w + 'px', height: h + 'px' });
+    const o = see ? out.parentNode.getBoundingClientRect() : { left: 0, top: 0 }; Object.assign(out.style, { left: at.left - o.left + 'px', top: at.top - o.top + 'px', width: w + 'px', height: h + 'px' });
     pen.clearRect(0, 0, wide, high);
     if (who) {
       const tall = 2.15; ready(wide, high); who.move(Math.min((now - then) / 1000, 0.1)); then = now; who.root.rotation.y = (now - start) / 1000 * TURN; who.root.updateMatrixWorld(true);
-      camera.aspect = wide / high; camera.position.set(0, tall / 2 - 0.08, -tall / 2 / Math.tan(camera.fov * Math.PI / 360)); camera.lookAt(0, tall / 2 - 0.08, 0); camera.updateProjectionMatrix();
+      camera.aspect = wide / high; camera.position.set(0, tall / 2 - 0.08, -tall / 2 / Math.tan(camera.fov * Math.PI / 360)); camera.lookAt(0, tall / 2 - 0.08, 0); if (see) { camera.fov = see.angle; camera.position.set(...see.from); camera.lookAt(...see.at); } camera.updateProjectionMatrix();
       renderer.render(scene, camera); pen.drawImage(renderer.domElement, 0, 0);
     } else if (image?.complete && image.naturalWidth) { const n = Math.min(wide, high) * 0.55; pen.drawImage(image, (wide - n) / 2, (high - n) / 2, n, n); }
   };

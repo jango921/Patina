@@ -113,6 +113,8 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+// What is drawn in the world's own metres, though it hangs on something that moves: three would still move it along whenever its parent has moved
+const inWorld = (mesh) => { mesh.matrixWorldAutoUpdate = false; mesh.matrixWorld.identity(); mesh.updateMatrixWorld = () => {}; };
 const LEFT = new THREE.Vector3(), NEXT = new THREE.Vector3(), ZERO = new THREE.Vector3();
 class Emitter {
   constructor({ e, at, scale, turn, gates, aim }, end, once = false, world = false) {
@@ -133,7 +135,7 @@ class Emitter {
     this.p = Array.from({ length: e.count }, (_, i) => ({ i, age: -(i / e.count) * e.spread * e.life[1], life: 0 }));
     if (aim?.world) { this.mesh.position.set(0, 0, 0); this.mesh.scale.set(1, 1, 1); this.mesh.quaternion.identity(); }
     if (aim && !once) return;
-    if (world) { this.mesh.matrixWorldAutoUpdate = false; this.mesh.matrixWorld.identity(); for (const p of this.p) p.age = -Math.random() * e.life[1]; return; }
+    if (world) { inWorld(this.mesh); for (const p of this.p) p.age = -Math.random() * e.life[1]; return; }
     if (once) return void this.restart();
     for (const p of this.p) this.birth(p, true);
     for (let k = 0; k < 12; k++) this.update(e.life[1] / 12);   // start already running
@@ -238,7 +240,7 @@ class Ribbons {
     g.setIndex(index); g.setDrawRange(0, 0);
     this.uniforms = { map: { value: loadDDS(e.texture, { color: false }) }, mask: { value: e.mask ? loadDDS(e.mask, { color: false }) : null }, masked: { value: e.mask ? 1 : 0 }, plain: { value: /^white_square/i.test(e.texture) ? 1 : 0 }, gain: { value: 1 }, shift: { value: 0 }, tiling: { value: e.tiling } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: RIBBON, fragmentShader: RIBBON_COLOR, uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: e.screen ? THREE.OneMinusSrcColorFactor : THREE.OneMinusSrcAlphaFactor }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.userData.effect = true; if (trail) { this.mesh.matrixWorldAutoUpdate = false; this.mesh.matrixWorld.identity(); }
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.userData.effect = true; if (trail) { inWorld(this.mesh); }
     Promise.all([this.uniforms.map.value?.ready, this.uniforms.mask.value?.ready]).then(() => g.setDrawRange(0, Infinity));
     this.restart();
   }

@@ -51,7 +51,7 @@ export class Field extends Node {
   }
   get plain() { return this.runs.map((r) => r[0]).join(''); }
   put(runs) { this.runs = runs; this.again(); }
-  setText(s) { s = s.replace(/\r\n?/g, '\n'); const f = this.runs[0]?.[1] ?? this.base; this.put(s ? [[s, this.html ? f : this.base]] : []); }
+  setText(s) { s = s.replace(/\r\n?/g, '\n').replace(/^(\w+)##Unknown$/, (_, k) => this.player.words('S##' + k)); const f = this.runs[0]?.[1] ?? this.base; this.put(s ? [[s, this.html ? f : this.base]] : []); }
   setHtml(s) { if (this.html) this.put(fromHtml(s, this.base)); else this.setText(s); }
   again() { this.laid = null; if (this.multi) this.player.fresh.add(this); if (this.auto !== 'none') this.resize(); this.touch(); }
   lay() {

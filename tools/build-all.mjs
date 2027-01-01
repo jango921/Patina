@@ -18,7 +18,7 @@ const ROWS = [
   [['custom']],
   [['sets', OXIDE]],
   [['veranda'], ['rooms'], ['actors'], ['td-stages']],
-  [['td']], [['sf']], [['duel']], [['cards']], [['housing']], [['worlds']],
+  [['td']], [['sf']], [['duel']], [['sr']], [['cards']], [['housing']], [['worlds']],
   [['audio']], [['pictures']],
 ];
 for (const d of ['web/assets/ui', 'web/assets/glb', 'web/assets/movies', 'web/assets/td', 'web/assets/rooms', 'web/assets/housing', 'web/assets/worlds', 'web/art/ui/sourceart', 'web/Runtime/Client/Resources/Images']) mkdirSync(join(ROOT, d), { recursive: true });
