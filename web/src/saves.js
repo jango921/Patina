@@ -18,15 +18,15 @@ export const account = await open();
 let trouble = null, told = null;
 export const onTrouble = (f) => { told = f; if (trouble) f(trouble); };
 const has = new Map(Object.entries(account?.data ?? {}).map(([k, v]) => [k, JSON.stringify(v)])), changed = new Set();
-let busy = false, over = false;
+let busy = false, over = false, large = false;              // large: on its way, and too big to arrive once the page is gone
 // Sent at once; what changes while a request is under way goes with the next one.
 async function send(wait = 0) {
   if (busy || over || !changed.size) return;
   busy = true; const keys = [...changed]; changed.clear();
   if (wait) await new Promise((ok) => setTimeout(ok, wait));
   const data = `{"seat":"${account.seat}","changes":{${keys.map((k) => `${JSON.stringify(k)}:${has.get(k)}`).join()}}}`;
-  const r = await post('save', data, { keepalive: data.length < 2e4 }).catch(() => ({ status: 0 }));       // finishes even if the page is left
-  busy = false;
+  large = data.length >= 2e4; const r = await post('save', data, { keepalive: !large }).catch(() => ({ status: 0 }));       // finishes even if the page is left
+  busy = large = false;
   if (r.kept) return send();
   if (r.status === 401 || r.status === 409) { over = true; trouble = r.error; told?.(trouble); return; }
   if (r.status === 400) { console.error('not kept:', r.field, r.error); return send(); }
@@ -38,4 +38,4 @@ export const saves = !account ? (web ? localStorage : {}) : new Proxy({}, {
   get: (_, k) => has.get(short(String(k))),
   set(_, k, v) { const n = short(String(k)); if (has.get(n) !== String(v)) { has.set(n, String(v)); changed.add(n); send(); } return true; },
 });
-if (account) addEventListener('beforeunload', (e) => { if (!over && changed.size) e.preventDefault(); });
+if (account) addEventListener('beforeunload', (e) => { if (!over && (changed.size || large)) e.preventDefault(); });

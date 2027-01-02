@@ -21,7 +21,8 @@ async function read(name) {
 }
 export const preload = (file) => Promise.all([read(file.replace(/\.swf$/i, '')).then((mod) => { mod.data ??= settle(mod.m.data()); }), gameFont()]).catch(() => {});
 // The player's own portrait (imgps:) keeps its address when he changes clothes, so it is always read anew.
-const picture = (url) => once(url.startsWith('imgps:') ? new Map() : pictures, url, async () => { let r = await fetch(url); if (!r.ok && /\.dds$/i.test(url)) r = await fetch(url.replace(/\.dds$/i, '.png')); if (!r.ok) throw new Error('no picture ' + url); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }); });
+const picture = (url) => once(url.startsWith('imgps:') ? new Map() : pictures, url, async () => { if (/\/(undefined|null)$/.test(url)) throw new Error('no picture yet');      // a window drawn before it has read its table of pictures
+  let r = await fetch(url); if (!r.ok && /\.dds$/i.test(url)) r = await fetch(url.replace(/\.dds$/i, '.png')); if (!r.ok) throw new Error('no picture ' + url); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }); });
 
 function settle(d) {
   const fonts = new Map(); for (const [id, c] of Object.entries(d.chars)) { c.id = +id; if (c.kind === 'clip') c.grid = d.grids[id]; if (c.kind === 'font') fonts.set(+id, fontOf(c)); }

@@ -122,7 +122,7 @@ if (want('data')) {
   const bikes = BIKES.flatMap((b, k) => b.looks.map((_, look) => ({ name: TEXT[b.names[look]], glb: look ? `sr/${b.adr}_${look}.glb` : `sr/${b.adr}.glb`, kind: KINDS[k], clips: `sr/${b.adr}.glb`, sounds: heardBy(b) })));
   const film = JSON.parse(readFileSync(new URL('./sr-films.json', import.meta.url))), local = new URL('./local/sr-names.json', import.meta.url), names = existsSync(local) ? JSON.parse(readFileSync(local)) : {};          // without the file the others are called Racer 1 to 7
   const stages = STAGES.map((s) => ({ ...s, title: TEXT[s.title], text: TEXT[s.text], names: names[s.id.replace(/\d/, '')] ?? [], race: raceOf(film[s.id]) })), challenges = [[33904, 33906, 'overdrive', 3024], [33905, 33907, 'dampened', 3025]].map(([name, text, kind, say]) => ({ name: TEXT[name], text: TEXT[text], kind, say }));
-  for (const f of ['boost_pad_sphere_01_bbe', 'boost_pad_sphere_02_bbe', 'boost_pad_sphere_reverse_bbe']) modelFor(f);
+  for (const f of ['boost_pad_bbe', 'boost_pad_sphere_01_bbe', 'boost_pad_sphere_02_bbe', 'boost_pad_sphere_reverse_bbe']) modelFor(f);
   writeFileSync(join(OUT, 'race.json'), JSON.stringify({ title: TEXT[6368], bikes, stages, challenges, effects })); console.log(`${bikes.length} bikes, ${Object.keys(effects).length} effects`);
 }
 // what the films told about a track (tools/sr-films.json), in the form src/sr/race.js reads

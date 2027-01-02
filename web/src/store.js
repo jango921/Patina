@@ -20,7 +20,7 @@ export const credits = () => mine.credits;
 // The deal board: twelve items at 40% off, different every day.
 function deals(all) {
   let n = Math.floor(Date.now() / 864e5) * 2654435761 >>> 0;
-  const out = [], from = Object.values(all).flatMap((c) => Object.values(c).flat()).filter((x) => !isPrize(x[0]));
+  const out = [], from = Object.values(all).flatMap((c) => Object.values(c).flat()).filter((x) => !isPrize(x[0]) && !furniture.has(x[0]));
   while (out.length < 12) { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; const x = from[n % from.length]; if (!out.includes(x)) out.push(x); }
   return { "Today's Deals": out.map(([id, name, price]) => [id, name, Math.round(price * 0.6 / 5) * 5, price]) };
 }
@@ -39,20 +39,16 @@ for (const c of CLASSES) c.gear.forEach((id, i) => { PRIZES[id] = { get text() {
 export const isPrize = (id) => id in PRIZES;
 // Hands over something won. once: only if the player has none.
 export function give(id, once = false) { mine = saved(); if (once && owns(id)) return; mine.owned.push(id); save(); }
-// Furniture can be bought as often as you like: every piece you place is one of them.
+// Furniture is free, and everybody has as many pieces of it as he likes (ours: the original sold every single one). Only trophies have to be won first.
 let furniture = new Set();
-export const ownedCount = (id) => { let n = 0; for (const x of mine.owned) if (x === id) n++; return n; };
-export function buyFurniture(id) {
-  const x = everything().get(id)?.x; mine = saved(); if (!x || isPrize(id) || x[2] > mine.credits) return false;
-  mine.credits -= x[2]; mine.owned.push(id); save(); onCredits(mine.credits); return true;
-}
-const owns = (id) => mine.owned.includes(id) || !!itemOf(id)?.free;   // some things everybody has
+const endless = (id) => furniture.has(id) && !isPrize(id);
+const owns = (id) => mine.owned.includes(id) || !!itemOf(id)?.free || endless(id);   // some things everybody has
 function row(x, shelf = view?.categories[view.at[SINGLE_ITEMS]]?.[0] ?? '') {
   if (!x) return {};
   const [id, , price] = x, prize = PRIZES[id], name = prize?.name ?? x[1];
-  return { 'Item Definition Id': id, 'Icon ID': id, Name: name, Description: prize && !owns(id) ? prize.text : furniture.has(id) && owns(id) ? `You own ${ownedCount(id)}.` : owns(id) ? 'You own this.' : '', 'Category Name': shelf, 'Members Only': 0, 'Tint Value': -1, 'Tint Id': 0,
-    'Data Is Ready': 1, InGamePurchaseType: 'CoinStore', PurchasePrice: price, MemberPurchasePrice: price, QuantityInInventory: furniture.has(id) ? ownedCount(id) : owns(id) ? 1 : 0, NoSale: 0, CanPreview: 0, WishListState: +wishes().includes(id),
-    MarketStoreId: 0, IsEquipped: +isEquipped(id), Slot: itemOf(id)?.slot ?? 0, 'Equippable State': +canEquip(id), MaxStackSize: 1, StackCount: owns(id) ? 1 : 0, ConsumedCount: 0, CanBuy: prize || (owns(id) && !furniture.has(id)) ? 0 : 1, PurchaseQuantity: 1, 'Is Tintable': 0 };
+  return { 'Item Definition Id': id, 'Icon ID': id, Name: name, Description: prize && !owns(id) ? prize.text : endless(id) ? 'You have as many of these as you like. Place them in your houses.' : owns(id) ? 'You own this.' : '', 'Category Name': shelf, 'Members Only': 0, 'Tint Value': -1, 'Tint Id': 0,
+    'Data Is Ready': 1, InGamePurchaseType: 'CoinStore', PurchasePrice: price, MemberPurchasePrice: price, QuantityInInventory: +owns(id), NoSale: 0, CanPreview: 0, WishListState: +wishes().includes(id),
+    MarketStoreId: 0, IsEquipped: +isEquipped(id), Slot: itemOf(id)?.slot ?? 0, 'Equippable State': +canEquip(id), MaxStackSize: 1, StackCount: owns(id) ? 1 : 0, ConsumedCount: 0, CanBuy: prize || owns(id) ? 0 : 1, PurchaseQuantity: 1, 'Is Tintable': 0 };
 }
 // The wish list, which the profile shows. Items are added and taken off with the star beside them, here and there.
 let wished = null;
@@ -158,16 +154,16 @@ function refresh() {
 }
 function buy() {
   const x = item(view.selected); if (!x) return;
-  const once = owns(x[0]) && !furniture.has(x[0]);
+  const once = owns(x[0]);
   if (isPrize(x[0])) { windowSound('REFUSED'); return tell(PRIZES[x[0]].text, true); }
   if (once || x[2] > mine.credits) { windowSound('REFUSED'); return tell(once ? label(60273) : label(16821), true); }
   mine = saved(); mine.credits -= x[2]; mine.owned.push(x[0]); save(); refresh(); windowSound('UI_MENU_PURCHASE');
   tell(`Bought: ${x[1]}`);
 }
-// Everything in the set he does not have yet; of furniture always the whole set.
+// Everything in the set he does not have yet.
 function buySet() {
   const set = chosenSet(); if (!set) return;
-  const want = set[2].filter((id) => !isPrize(id) && (furniture.has(id) || !owns(id))), cost = want.reduce((n, id) => n + item(id)[2], 0);
+  const want = set[2].filter((id) => !isPrize(id) && !owns(id)), cost = want.reduce((n, id) => n + item(id)[2], 0);
   if (!want.length && set[2].some((id) => isPrize(id) && !owns(id))) { windowSound('REFUSED'); return tell(PRIZES[set[2].find((id) => isPrize(id) && !owns(id))].text, true); }
   if (!want.length || cost > mine.credits) { windowSound('REFUSED'); return tell(want.length ? label(16821) : label(60273), true); }
   mine = saved(); mine.credits -= cost; mine.owned.push(...want); save(); refresh(); windowSound('UI_MENU_PURCHASE');
@@ -219,10 +215,10 @@ export async function openStore(shop, first, picked) {
       if (await m.until(WINDOW + '.mcSelectedItemPanel.initialized')) for (const wait of [150, 600]) setTimeout(() => { if (view === mineToo && movie === m && view.mode === SINGLE_ITEMS) showItem(); }, wait);      // its picture holder comes later than the panel
     } });
 }
-// What the player owns, as [shelf, rows], for the character window.
+// What the player owns, as [shelf, rows], for the character window. Without the furniture, which is everybody's and is found in the houses.
 export async function ownedShelves() {
   await readStock(); await loadChoices(); mine = saved();
-  return Object.values(stock).flatMap((shop) => Object.entries(shop)).map(([name, l]) => [name, l.filter((x) => owns(x[0])).map((x) => ({ ...row(x, name), CanBuy: 0 }))]).filter(([, l]) => l.length);
+  return Object.values(stock).flatMap((shop) => Object.entries(shop)).map(([name, l]) => [name, l.filter((x) => owns(x[0]) && !endless(x[0])).map((x) => ({ ...row(x, name), CanBuy: 0 }))]).filter(([, l]) => l.length);
 }
 // Pays for a change of looks. False if there are not enough credits.
 export function pay(n) { mine = saved(); if (n > mine.credits) return false; mine.credits -= n; save(); onCredits(mine.credits); return true; }

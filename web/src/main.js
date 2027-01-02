@@ -1,4 +1,4 @@
-import { NAME, ROLE } from './me.js';
+import { MEMBERSHIP, NAME, ROLE } from './me.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyTextures, textureQuality } from './textures.js';
@@ -480,7 +480,7 @@ async function boot() {
   player.invert = settings.invert;
   const NAME_FAR = 5; let nameSize = 1;                 // the distance at which his own name has its true size, and how much larger it is now
   let myName = null;                                    // the name the player panel and the chat use, after a title won in a tournament
-  whenTitle((title) => { if (myName) { scene.remove(myName); myName.material.map.dispose(); myName.material.dispose(); } scene.add(myName = playerTag(NAME, title, ROLE)); nameSize = 1; });
+  whenTitle((title) => { if (myName) { scene.remove(myName); myName.material.map.dispose(); myName.material.dispose(); } scene.add(myName = playerTag(NAME, title, ROLE, MEMBERSHIP)); nameSize = 1; });
   let hud = null; others = createOthers({ renderer, scene, camera, player, say: sayError });
   onLook(() => takePortrait(avatar).then(() => hud?.send('playerPanel', 'updatePlayerName', NAME)));   // makes the panel fetch the picture again
   const pick = setupPicking(player);

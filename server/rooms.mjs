@@ -26,7 +26,7 @@ const text = (data) => JSON.stringify(data);
 function send(p, data) { if (p.ws.readyState !== 1) return; if (p.ws.bufferedAmount > STUCK) return p.ws.terminate(); p.ws.send(data); }
 const duels = createDuels(send);
 const tell = (copy, data, but) => { const s = text(data); for (const p of copy ?? []) if (p !== but) send(p, s); };
-const card = (p) => ({ id: p.id, name: p.name, gender: p.gender, title: p.title, role: p.role, look: p.look, at: p.state.toString('base64'), age: Date.now() - p.since });
+const card = (p) => ({ id: p.id, name: p.name, gender: p.gender, title: p.title, role: p.role, membership: p.membership, look: p.look, at: p.state.toString('base64'), age: Date.now() - p.since });
 
 function leave(p) {
   if (!p.copy) return;
@@ -109,7 +109,7 @@ export async function upgrade(req, socket, head) {
 }
 const titleOf = (n) => (Number.isInteger(n) && n > 0 && n <= LAST_TITLE ? n : 0);
 function join(ws, req, user, data) {
-  const key = String(user._id), p = { ws, req, key, name: user.name, gender: user.gender ?? 'male', role: user.role, title: titleOf(data.titles?.on), look: data.look ?? null, counts: {}, copy: null, room: null, moved: false, alive: true, checked: Date.now() };
+  const key = String(user._id), p = { ws, req, key, name: user.name, gender: user.gender ?? 'male', role: user.role, membership: user.membership, title: titleOf(data.titles?.on), look: data.look ?? null, counts: {}, copy: null, room: null, moved: false, alive: true, checked: Date.now() };
   const old = online.get(key); if (old) { leave(old); duels.leave(old); old.ws.close(4001, 'opened again'); }
   online.set(key, p); send(p, text({ t: 'clock', now: Date.now() }));
   ws.on('message', (d, binary) => heard(p, d, binary)); ws.on('pong', () => { p.alive = true; }); ws.on('error', () => {});

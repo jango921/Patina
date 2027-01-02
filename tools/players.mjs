@@ -8,7 +8,7 @@ import { SIZE, write } from '../web/src/wire.js';
 
 export const uri = process.env.MONGODB_TEST_URI;
 if (!uri?.includes('/cwa_test') || uri === process.env.MONGODB_URI) { console.error('MONGODB_TEST_URI is missing (npm run db).'); process.exit(1); }
-const mongo = await new MongoClient(uri).connect(), db = mongo.db(), ALL = ['users', 'sessions', 'limits', 'characters'];
+const mongo = await new MongoClient(uri).connect(), db = mongo.db(), ALL = ['users', 'sessions', 'limits', 'characters', 'houses'];
 export const wipe = () => Promise.all(ALL.map((c) => db.collection(c).deleteMany({})));
 export const collection = (n) => db.collection(n);
 export async function serve(port, more = {}) {
@@ -18,7 +18,7 @@ export async function serve(port, more = {}) {
 export const done = async (server) => { server.kill(); await wipe(); await mongo.close(); };
 export async function accounts(n, look = () => ({ race: 'Human', features: {}, wear: { 1: 62, 3: 112, 4: 123 }, saber: {}, held: null })) {
   const now = new Date(), list = Array.from({ length: n }, (_, i) => ({ _id: new ObjectId(), token: randomBytes(32).toString('base64url'), seat: randomBytes(16).toString('hex'), name: `Bot ${i + 1}`, gender: i % 2 ? 'female' : 'male', ip: `10.${i >> 8 & 255}.${i & 255}.1` }));
-  await collection('users').insertMany(list.map((a, i) => ({ _id: a._id, username: `bot${i}`, usernameKey: `bot${i}`, name: a.name, nameKey: a.name.toLowerCase(), email: 'a@example.org', gender: a.gender, password: 'x'.repeat(60), version: 1, createdAt: now, lastLoginAt: now })));
+  await collection('users').insertMany(list.map((a, i) => ({ _id: a._id, username: `bot${i}`, usernameKey: `bot${i}`, name: a.name, nameKey: a.name.toLowerCase(), email: 'a@example.org', gender: a.gender, membership: 'lifetime', password: 'x'.repeat(60), version: 1, createdAt: now, lastLoginAt: now })));
   await collection('sessions').insertMany(list.map((a) => ({ _id: createHash('sha256').update(a.token).digest('hex'), user: a._id, version: 1, createdAt: now, expiresAt: new Date(+now + 864e5) })));
   await collection('characters').insertMany(list.map((a, i) => ({ _id: a._id, seat: a.seat, data: { look: look(i) }, createdAt: now, updatedAt: now })));
   return list;

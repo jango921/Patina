@@ -2,7 +2,7 @@
 //   web/assets/cards/cards.json     the cards, decks, opponents and stages        web/assets/cards/<card>.webp   their faces without words
 //   web/assets/cards/{back,gem-*,sign-*,face-*,credits,victory}.webp                                  web/assets/audio-cards.json    the sounds
 // The names, numbers and abilities of the cards were in the card game's own client, which is lost. What films of the game and the pack's pictures still show was written down in
-// tools/local/cards.mjs, which is not published, as it is the game's; without that file this tool makes nothing, and the game does not appear in the portal.
+// tools/local/cards.mjs, with much of ours where the original is lost (the file says what is whose); without that file this tool makes nothing, and the game does not appear in the portal.
 // The frames are the real ones: the start screens of the campaign stages (icon_image_startScreen_*) each show a card without words, lying a little turned. They are
 // laid straight; what a frame has on it (numbers, gems, picture) is taken off by laying several over each other, and a card without a start screen gets its picture put in.
 import { execFile } from 'node:child_process';

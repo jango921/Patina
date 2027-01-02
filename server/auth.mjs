@@ -77,7 +77,7 @@ function field(data, name, check, ...more) {
   if (wrong) throw new Refused(400, wrong, name);
   return value;
 }
-export const shown = (user) => (user ? { username: user.username, name: user.name, gender: user.gender ?? 'male', ...(user.role && { role: user.role }) } : null);     // the role is only ever given with tools/player.mjs
+export const shown = (user) => (user ? { username: user.username, name: user.name, gender: user.gender ?? 'male', ...(user.role && { role: user.role }), ...(user.membership && { membership: user.membership }) } : null);     // the role is only ever given with tools/player.mjs
 
 const POST = {
   async register(req, res) {
@@ -89,7 +89,7 @@ const POST = {
     const refuse = (which) => { throw which === 'nameKey' ? new Refused(409, 'Another character has this name.', 'name') : new Refused(409, 'This username is taken.', 'username'); };
     if (taken) refuse(taken.usernameKey === key(username) ? 'usernameKey' : 'nameKey');
     // The address is not confirmed by mail, so nothing is said about one that is already in use.
-    const user = { _id: new ObjectId(), username, usernameKey: key(username), name, nameKey: key(name), email: email.toLowerCase(), gender, password: await hashPassword(password), version: 1,
+    const user = { _id: new ObjectId(), username, usernameKey: key(username), name, nameKey: key(name), email: email.toLowerCase(), gender, membership: 'lifetime', password: await hashPassword(password), version: 1,
       createdAt: new Date(), lastLoginAt: new Date() };
     try { await users.insertOne(user); } catch (e) { if (e instanceof MongoServerError && e.code === 11000) refuse(Object.keys(e.keyPattern ?? {})[0]); throw e; }
     await begin(req, res, user);

@@ -125,20 +125,28 @@ const lettering = await (await fetch('./assets/ui/namefont.json')).json();
 // An administrator is what the original called an Enforcer: his red (Display.NameColorEnforcer), his logo (GmIconImageId).
 // That the logo stands left of the name, as tall as its letters, the title above it and the dark edge round the letters are ours.
 const logo = new Image(); logo.src = './assets/ui/enforcer.png'; await logo.decode().catch(() => console.warn('no enforcer logo'));
+// A lifetime member has the gold emblem beside his gold name (Display.LifetimeMemberIconImageId 5626, NameColorLifetimeMemberPc). It is drawn twice the size of the logo
+// (LifetimeMemberIconScale 0.50, GmIconScale 0.25), most of it rays. That it stands left of the name is ours.
+const emblem = new Image(); emblem.src = './assets/ui/lifetime.png'; await emblem.decode().catch(() => console.warn('no emblem for members'));
 const EM = 80, PAD = 10, BASE = 72, TALL = 96;            // a written line, in pixels: letter size, border, where the letters stand, height
 const CAP = -Math.min(...lettering.glyphs.M[1].match(/-?[\d.]+/g).filter((_, i) => i % 2).map(Number)) * EM;      // height of a capital
 const ABOVE = 0.85, SMALL = 1, EDGE = 0.065;            // the title over the name: room and size, in lines; the dark edge in letter heights
 export const HIGHER = (role) => (role === 'admin' ? LINE * ABOVE : 0);          // how much taller his name is than others'
 export const NAME_AT = 2.05, NAME_LINE = LINE;            // the middle of a name over the feet, metres
-export function playerTag(name, title, role) {
-  const text = `${title ?? ''} ${name}`.trim(); if (role !== 'admin') return nameTag(text, 'member');
-  const own = written(text, 'enforcer', EDGE), over = written('<Enforcer>', 'enforcer', EDGE), c = document.createElement('canvas'), g = c.getContext('2d');
+export function playerTag(name, title, role, membership) {
+  const text = `${title ?? ''} ${name}`.trim(), member = membership === 'lifetime' && emblem.naturalWidth > 0; if (role !== 'admin') return asTag(member ? withEmblem(written(text, 'member')) : written(text, 'member'));
+  const own = member ? withEmblem(written(text, 'enforcer', EDGE)) : written(text, 'enforcer', EDGE), over = written('<Enforcer>', 'enforcer', EDGE), c = document.createElement('canvas'), g = c.getContext('2d');
   const side = logo.naturalWidth ? Math.round(CAP * 1.3) : 0, gap = side && Math.round(EM * 0.12), up = Math.round(TALL * ABOVE), w = over.width * SMALL;
   c.width = Math.max(own.width + side + gap, w); c.height = TALL + up; g.imageSmoothingQuality = 'high';
   const left = (c.width - own.width - side - gap) / 2;      // logo and name together stand in the middle
   g.drawImage(over, (c.width - w) / 2, up + BASE - CAP - TALL * SMALL, w, TALL * SMALL); g.drawImage(own, left + side + gap, up);
   if (side) { g.shadowColor = '#000'; g.shadowOffsetX = g.shadowOffsetY = SHADOW * EM; g.drawImage(logo, left, up + BASE - CAP / 2 - side / 2, side, side); }
   const tag = asTag(c); tag.scale.multiplyScalar(c.height / TALL); tag.center.set(0.5, TALL / 2 / c.height); return tag;      // its place is the middle of the name, as for everybody
+}
+// The rays fade out before the picture ends, so the name may begin a little inside it.
+function withEmblem(line) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), over = Math.round(EM * 0.22); c.width = line.width + TALL - over; c.height = TALL;
+  g.imageSmoothingQuality = 'high'; g.drawImage(emblem, 0, Math.round(BASE - CAP / 2 - TALL / 2), TALL, TALL); g.drawImage(line, TALL - over, 0); return c;
 }
 export const nameTag = (text, who = 'npc') => asTag(written(text, who));
 // A name with a second line under it, as large as the name (filmed with Fives); its place is the middle of both.

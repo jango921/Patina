@@ -7,7 +7,7 @@ import { asLabel } from './post.js';
 const PIXEL = 0.008;                                     // metres for one pixel of the bubble, at chat size 1
 const FONT = 24, WIDEST = 320, SIDES = 40, NARROW = 120, ONE_LINE = 50, LIFT = 0.06;     // pixels; the last one metres
 const STAYS = 3.5, PER_PIXEL = 0.004, GROWS = 0.1;       // seconds: how long, more for each pixel of text, and how fast it pops up
-const TEXT = '#ffffff', TINT = 'rgb(240,226,212)';
+const TEXT = '#ffffff', TINT = [240, 226, 212];
 const EM = FONT * 1000 / 1058, ASCENT = FONT * 858 / 1058, SHADOW = 0.035;               // of the font file; the shadow as on the names (people.js)
 const rise = (p) => p * (1 - 2 * p) ** 2 / 2;            // metres it has moved up after the part p of its time: a small bob, then away
 const fade = (p) => Math.min(1, (1 - p) * (1 + 4 * p * p));
@@ -19,8 +19,8 @@ let scene = null, sheet = null;
 export async function createBubbles(where) {
   await Promise.all([picture.decode(), lettering.load()]); document.fonts.add(lettering); ruler.font = `${EM}px Bombardier`;
   sheet = document.createElement('canvas'); sheet.width = 36; sheet.height = 108;        // fill and border take the bubble's colour, the shine stays white
-  const g = sheet.getContext('2d'); g.fillStyle = TINT; g.fillRect(0, 0, 36, 72); g.globalCompositeOperation = 'multiply'; g.drawImage(picture, 0, 0, 36, 72, 0, 0, 36, 72);
-  g.globalCompositeOperation = 'destination-in'; g.drawImage(picture, 0, 0); g.globalCompositeOperation = 'source-over'; g.drawImage(picture, 0, 72, 36, 36, 0, 72, 36, 36);
+  // Pixel by pixel: the canvas' own 'multiply' lets the bubble's light colour through wherever the picture is see-through, which made the dark blue grey.
+  const g = sheet.getContext('2d'); g.drawImage(picture, 0, 0); const dark = g.getImageData(0, 0, 36, 72); for (let i = 0; i < dark.data.length; i++) if (i % 4 < 3) dark.data[i] *= TINT[i % 4] / 255; g.putImageData(dark, 0, 0);
   scene = where;
 }
 const wide = (s) => ruler.measureText(s).width;

@@ -223,7 +223,7 @@ export function applyTextures(root, { indoor = false } = {}) {
       const sheer = /^(coruscant|ortoplutonia)_.*(scrolling_alpha|powergrid)|^generic_finshgate/i.test(dds); if (sheer) { Object.assign(m, { transparent: true, depthWrite: false }); o.castShadow = false; }          // running arrows, lines of light and the floor of energy on the race tracks: seen as far as the picture's alpha says
       const o2 = { scroll: [set.scrollU ?? 0, set.scrollV ?? 0], gloss: GLOSS.find(([re]) => re.test(dds))?.[1] ?? 0 };
       if (set.glowPower && /_CG\.dds$/i.test(dds)) o2.glow = set.glowPower;      // "colour and glow": what shines on people and droids
-      if (def === 'da7299d3' || (/^c60ee033$/.test(def) && set.glowPower)) o2.glow = Math.max(0.5, set.glowPower ?? 0.5);
+      if (def === 'da7299d3' || (/^c60ee033$/.test(def) && set.glowPower)) o2.glow = set.glowPower ?? 0;      // the shaders' own default: none
       if (/^Coruscant_/.test(root.name)) o2.lit = 0.35;
       if (sheer) Object.assign(o2, /powergrid/i.test(dds) ? { lit: 0.6, glow: 0.2 } : { lit: 1, glow: 0.4 });
       if (SHINY.includes(def)) Object.assign(o2, { reflect: Math.max(0.3, set.reflect ?? 0.3), mask: true, gloss: 0.3 });

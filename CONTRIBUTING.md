@@ -27,7 +27,7 @@ Patina is a fan-made, non-commercial emulation project for Clone Wars Adventures
 |---|---|---|
 | Tower defense: waves, turrets, balance | `web/src/td/stage.js`, `web/src/td/battle.js` | `src/game_server/packets/tower_defense.rs`, `config/minigames.yaml`, `config/enemy_types.yaml` |
 | Duels | `web/src/duel/rules.js`, `server/duel.mjs` | `src/game_server/handlers/saber_duel.rs` |
-| Houses: lots and build areas | `tools/housing.mjs`, `web/src/house.js` | `src/game_server/handlers/housing.rs`, `config/zones/houses` |
+| Houses: lots and build areas | `tools/housing.mjs`, `web/src/houserules.js`, `web/src/house.js` | `src/game_server/handlers/housing.rs`, `config/zones/houses` |
 | Item sets and shops | `tools/build-sets.mjs`, `web/src/store.js` | `src/game_server/handlers/store.rs`, `config/items` |
 | People in the rooms | `web/src/people.js`, `web/src/visitors.js` | `config/zones/jedi_temple` |
 | Chat | `server/rooms.mjs` | `src/game_server/handlers/chat.rs` |

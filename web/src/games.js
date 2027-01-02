@@ -38,7 +38,8 @@ const GAMES = [
 ];
 
 // Card Assault (src/cards/) is only there if its cards are: see tools/build-cards.mjs
-fetch('./assets/cards/cards.json', { method: 'HEAD' }).then((r) => { if (r.ok) GAMES.push([CARDS, 'Card Assault', null, 5879, PUZZLE, 1, null]); }).catch(() => {});
+// (a file with nothing but null stands for "not there", which spares the browser's console a 404)
+fetch('./assets/cards/cards.json').then((r) => (r.ok ? r.json() : null)).then((cards) => { if (cards) GAMES.push([CARDS, 'Card Assault', null, 5879, PUZZLE, 1, null]); }).catch(() => {});
 
 const recent = () => { try { return JSON.parse(saves.cwaRecentGames || '[]').filter((id) => GAMES.some((g) => g[0] === id)); } catch { return []; } };
 const TABLES = {

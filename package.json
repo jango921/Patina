@@ -38,6 +38,7 @@
     "offline": "OFFLINE=1 node server/serve.mjs",
     "test:auth": "node tools/db.mjs && node --env-file=.env tools/test-auth.mjs",
     "test:rooms": "node tools/db.mjs && node --env-file=.env tools/test-rooms.mjs",
+    "test:houses": "node tools/db.mjs && node --env-file=.env tools/test-houses.mjs",
     "load:rooms": "node tools/db.mjs && node --env-file=.env tools/load-rooms.mjs",
     "player": "node tools/db.mjs && node --env-file=.env tools/player.mjs",
     "crowd": "node tools/db.mjs && node --env-file=.env tools/crowd.mjs"

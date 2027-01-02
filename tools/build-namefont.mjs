@@ -1,7 +1,9 @@
 // The lettering for the names over the heads: letter shapes of Bombardier, which the game's shared font library
 // (gfxfontlib.swf) exports as $MainFont, and the name colours from StringHashToValue.txt. -> web/assets/ui/namefont.json
+// And the emblem of the lifetime members beside their names -> web/assets/ui/lifetime.png
 import { readFileSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..'), SWF = join(ROOT, 'extracted/swf');
@@ -57,3 +59,5 @@ const color = (k) => '#' + new RegExp(`Display\\.NameColor${k}\\^0xFF([0-9A-F]{6
 const colors = { npc: color('Npc'), player: color('Pc'), member: color('MemberPc'), enforcer: color('Enforcer') };
 writeFileSync(join(ROOT, 'web/assets/ui/namefont.json'), JSON.stringify({ font: 'Bombardier', from: best.f, ascent: +(t.readUInt16LE(layout) / unit).toFixed(4), descent: +(t.readUInt16LE(layout + 2) / unit).toFixed(4), colors, glyphs }));
 console.log(best.f, count, 'glyphs', colors, 'A', glyphs.A, 'missing:', [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789- '].filter((c) => !glyphs[c]).join(''));
+const id = /Display\.LifetimeMemberIconImageId\^(\d+)/.exec(values)[1], file = new RegExp(`^${id}\\^(\\S+)`, 'm').exec(readFileSync(join(ROOT, 'extracted/txt/Images.txt'), 'latin1'))[1];
+execFileSync('magick', [join(ROOT, 'extracted/dds', file) + '[0]', join(ROOT, 'web/assets/ui/lifetime.png')]); console.log('emblem', file);

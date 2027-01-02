@@ -12,7 +12,7 @@
 !/tools/
 !/web/
 
-# docs, tools: code and our own notes, without what was written down from the game (tools/local) and private notes
+# docs, tools: code and our own notes, without private notes and what was written down from the game (tools/local); of that only the card table of Card Assault is published
 /docs/*.local.md
 /tools/*
 !/tools/*.mjs
@@ -22,6 +22,9 @@
 !/tools/duel-stages.json
 !/tools/sr-films.json
 !/tools/oxide-items.json
+!/tools/local/
+/tools/local/*
+!/tools/local/cards.mjs
 
 # web: no web/assets, web/art, web/Runtime (all made from the game's files)
 /web/*

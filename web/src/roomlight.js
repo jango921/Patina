@@ -1,6 +1,7 @@
 // The game's own room lighting, worked out per pixel: an ambient colour map, the sun where it gets in,
 // and every lamp the designers placed in the zone (14 to 121 per room). The game added light in screen
 // (gamma) space, so this does too; colours then match the shipped textures.
+// How a surface answers the light was read from the game's shaders (tools/read-fxo.py): SkyLight_3, DirectionalLight_3, PointLight_3 and the curve of Post_3.
 import * as THREE from 'three';
 
 const CELL = 4, PER_CELL = 16;                          // metres per grid cell, lamps kept per cell
@@ -39,8 +40,13 @@ uniform vec3 cwaFill, cwaSun, cwaSunDir, cwaMin, cwaDim;
 uniform vec4 cwaMat;     // glow strength, reflection, gloss, own glow without a mask
 varying vec3 vCwaPos;
 vec3 cwaShine = vec3(0.);
+// The game's soft shading: the normal leans away from the eye, and the light falls off along a curve, 0 to 1.
+vec3 cwaBent(vec3 N, vec3 V) { return normalize(N - .5 * dot(N, V) * V); }
+float cwaWrap(float s) { s = clamp(s, 0., 1.); return .5 * s * (1. + s * (4. - 3. * s)); }
+// The curve of its last pass, which keeps bright things from burning out: about straight up to .8, white at 1.5.
+vec3 cwaCurve(vec3 c) { vec3 t = exp2(-min(c * 1.125, 1.5)); return clamp(((5.1019 * t - 11.102) * t + 5.9374) * t + .063146, 0., 1.); }
 vec3 cwaLampLight(vec3 N, vec3 V, float gloss) {
-  vec3 sum = vec3(0.);
+  vec3 sum = vec3(0.), B = cwaBent(N, V);
   ivec3 dim = ivec3(cwaDim), c = ivec3(floor((vCwaPos - cwaMin) / ${CELL.toFixed(1)}));
   if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, dim))) return sum;
   int cell = c.x + dim.x * (c.z + dim.z * c.y), wide = textureSize(cwaGrid, 0).x;
@@ -52,8 +58,8 @@ vec3 cwaLampLight(vec3 N, vec3 V, float gloss) {
       int i = int(ids[j]) - 1;
       vec4 a = texelFetch(cwaLamps, ivec2(0, i), 0), b = texelFetch(cwaLamps, ivec2(1, i), 0);
       vec3 to = a.xyz - vCwaPos; float d = length(to); to /= max(d, .001);
-      float x = d / a.w, fall = clamp(1. - x * x, 0., 1.);
-      sum += b.rgb * fall * max(dot(N, to), 0.);
+      float x = d / a.w, near = clamp(1. - x * x, 0., 1.), fall = near * near, back = max(-dot(V, to), 0.), s = dot(B, to);
+      sum += b.rgb * (.625 * 2. * cwaWrap(s) * fall + (.5 + .5 * s) * back * back * near);      // the second part: light from behind, along the edge
       if (gloss > 0.) cwaShine += b.rgb * fall * gloss * pow(max(dot(N, normalize(to + V)), 0.), 60.);
     }
   }
@@ -67,24 +73,26 @@ const MAIN = /* glsl */`
   vec3 lamps = cwaLampLight(N, V, cwaIndoor > .5 ? cwaMat.z : 0.);
   if (cwaFlash.w > 0.) { vec3 to = cwaFlash.xyz - vCwaPos; float x = length(to) / cwaFlashInk.w; lamps += cwaFlashInk.rgb * cwaFlash.w * clamp(1. - x * x, 0., 1.) * max(dot(N, normalize(to)), 0.); }
   if (cwaIndoor > .5) {
-    float ao = 1.;
-    #if defined(USE_AOMAP) && !defined(CWA_LAID)
-      ao = 1. - texture2D(aoMap, vAoMapUv).a;
-    #endif
-    float sunlit = max(dot(N, cwaSunDir), 0.);
+    float sunlit = cwaWrap(dot(cwaBent(N, V), cwaSunDir));
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
       if (receiveShadow && sunlit > 0.) sunlit *= getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize,
         directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]);
     #endif
     vec2 dir = vec2(atan(-N.x, -N.z) / 6.2831853, .5 - asin(clamp(N.y, -1., 1.)) / 3.1415927);
-    vec3 L = textureLod(cwaAmbient, dir, 0.).rgb * cwaAmbientPower * ao + cwaFill * ao + cwaSun * sunlit + lamps * mix(1., ao, .5);
     vec3 base = cwaToGamma(diffuseColor.rgb);
+    #if defined(USE_AOMAP) && !defined(CWA_LAID)
+      { vec4 shade = texture2D(aoMap, vAoMapUv); base = mix(base, shade.rgb, shade.a); }     // painted over the colour: it darkens under every light
+    #endif
+    vec3 ambient = textureLod(cwaAmbient, dir, 0.).rgb * cwaAmbientPower + cwaFill, direct = cwaSun * sunlit + lamps, L = ambient + direct;
+    // Under the sky's light middle tones are darker than the picture, and lighter towards the edges.
+    float edge = (1. - abs(dot(N, V))) * clamp(1. - normal.y, 0., 1.);
+    vec3 deep = base * base + (.25 + .5 * edge) * 2. * base * (1. - base);
     float mask = 0.;
     #ifdef USE_MAP
-      mask = cwaMat.x > 0. ? sampledDiffuseColor.a : 0.;
+      mask = sampledDiffuseColor.a * min(cwaMat.x, 1.);
     #endif
     mask = max(mask, cwaMat.w);
-    vec3 col = base * mix(L, max(L, vec3(1.)), mask) + cwaShine;
+    vec3 col = deep * (ambient + mask) + base * direct + cwaShine;
     if (cwaMat.y > 0.) {                               // the game's reflection cube
       float rim = pow(1. - max(dot(N, V), 0.), 2.);
       float amount = cwaMat.y * (.25 + .75 * rim);
@@ -96,7 +104,7 @@ const MAIN = /* glsl */`
         diffuseColor.a = min(1., diffuseColor.a + rim * .35);
       #endif
     }
-    col = mix(col, .8 + .2 * (1. - exp((.8 - col) / .2)), step(.8, col));   // soft top end
+    col = cwaCurve(col);
     reflectedLight.directDiffuse = reflectedLight.directSpecular = reflectedLight.indirectDiffuse = reflectedLight.indirectSpecular = vec3(0.);
     totalEmissiveRadiance = pow(max(col, 0.), vec3(2.2)) * (1. + mask * min(cwaMat.x, 4.) * .12);   // above 1 blooms
   } else reflectedLight.directDiffuse += diffuseColor.rgb * pow(lamps, vec3(2.2)) * .8;
@@ -200,7 +208,7 @@ export async function setRoomLight({ sky = null, lamps = [] } = {}) {
   LIGHT.cwaIndoor.value = sky ? 1 : 0;
   setLamps(lamps);
   if (!sky) return;
-  LIGHT.cwaAmbient.value = await ambientMap(sky.ambient.file); LIGHT.cwaAmbientPower.value = sky.ambient.brightness * 1.15;
+  LIGHT.cwaAmbient.value = await ambientMap(sky.ambient.file); LIGHT.cwaAmbientPower.value = sky.ambient.brightness;
   // Not from the game: light off the sunlit middle of the saber chamber, whose own ambient leaves the floor black.
   if (sky.name === 'sky_LightSaber_Chamber') LIGHT.cwaFill.value.set(.34, .29, .24); else LIGHT.cwaFill.value.set(0, 0, 0);
   LIGHT.cwaSun.value.setRGB(...sky.sun.color.map((c) => c / 255 * sky.sun.brightness), THREE.LinearSRGBColorSpace);

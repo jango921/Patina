@@ -7,7 +7,7 @@ import { MongoClient } from 'mongodb';
 
 const uri = process.env.MONGODB_TEST_URI; if (!uri?.includes('/cwa_test')) { console.error('MONGODB_TEST_URI is missing'); process.exit(1); }
 const mongo = await new MongoClient(uri).connect(), db = mongo.db(), PORT = 18080 + process.pid % 2000, URL0 = `http://localhost:${PORT}`;
-for (const c of ['users', 'sessions', 'limits', 'characters']) await db.collection(c).deleteMany({});
+for (const c of ['users', 'sessions', 'limits', 'characters', 'houses']) await db.collection(c).deleteMany({});
 const server = spawn('node', [join(import.meta.dirname, '../server/serve.mjs')], { env: { ...process.env, PORT, HOST: '', PUBLIC_ORIGIN: '', OFFLINE: '', TRUST_PROXY: '1', MONGODB_URI: uri }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((ok, no) => { server.stdout.once('data', ok); server.once('exit', () => no(new Error('server did not start'))); });
 
@@ -25,7 +25,7 @@ const PW = 'blue corridor 77 lamp', person = (o = {}) => ({ name: 'Kaz Orrin', u
 try {
   // creating accounts
   const a = await call('register', person());
-  is('register', [a.status, a.user], [200, { username: 'kaz_o', name: 'Kaz Orrin', gender: 'female' }]);
+  is('register', [a.status, a.user], [200, { username: 'kaz_o', name: 'Kaz Orrin', gender: 'female', membership: 'lifetime' }]);
   is('cookie', ['HttpOnly', 'SameSite=Lax', 'Path=/'].every((x) => a.set.includes(x)), true);
   is('me', (await call('me', undefined, { cookie: a.cookie })).user?.name, 'Kaz Orrin');
   is('me, nobody', (await call('me')).user, null);
@@ -97,20 +97,19 @@ try {
   const p1 = (await call('register', person({ username: 'one', name: 'Player One' }), { ip: '10.9.0.1' })).cookie, p2 = (await call('register', person({ username: 'two', name: 'Player Two', gender: 'male' }), { ip: '10.9.0.2' })).cookie;
   const as = (cookie, name, data, o) => call(`character/${name}`, data, { cookie, ...o }), look = { race: 'Togruta', features: { 16: 950274 }, wear: { 3: 112 }, saber: {}, held: null };
   const o1 = await as(p1, 'open', {}), o2 = await as(p2, 'open', {});
-  is('new character', [o1.user, o1.data, o2.data], [{ username: 'one', name: 'Player One', gender: 'female' }, {}, {}]);
+  is('new character', [o1.user, o1.data, o2.data], [{ username: 'one', name: 'Player One', gender: 'female', membership: 'lifetime' }, {}, {}]);
   is('save', (await as(p1, 'save', { seat: o1.seat, changes: { look, store: { credits: 9950, owned: [112, 112] } } })).status, 200);
   is('kept', (await as(p1, 'open', {})).data, { look, store: { credits: 9950, owned: [112, 112] } }); is('the other has nothing of it', (await as(p2, 'open', {})).data, {});
   is('older window', (await as(p1, 'save', { seat: o1.seat, changes: { wishList: [1] } })).status, 409);
   const s1 = (await as(p1, 'open', {})).seat; is("somebody else's seat", (await as(p2, 'save', { seat: s1, changes: { wishList: [1] } })).status, 409); is('not logged in', [(await as('', 'open', {})).status, (await as('', 'save', { seat: s1, changes: { look } })).status], [401, 401]);
   is('foreign origin', (await as(p1, 'open', {}, { headers: { Origin: 'https://evil.example' } })).status, 403);
   const deep = JSON.parse('{"a":'.repeat(30) + '1' + '}'.repeat(30));
-  for (const changes of [null, [], {}, { password: 'x' }, { look: { ...look, race: 'Hutt' } }, { look: { ...look, wear: { 3: { $gt: 1 } } } }, { look: { ...look, admin: 1 } }, { store: { credits: -1, owned: [] } }, { store: { credits: 1, owned: ['x'] } }, { houses: { $where: 1 } }, { houses: { a: { $set: 1 } } }, { houses: deep }, { 'look.race': 'x' }, { __proto__x: 1 }, { feed: {} }, { titles: { t: 'x'.repeat(3000) } }])
+  for (const changes of [null, [], {}, { password: 'x' }, { look: { ...look, race: 'Hutt' } }, { look: { ...look, wear: { 3: { $gt: 1 } } } }, { look: { ...look, admin: 1 } }, { store: { credits: -1, owned: [] } }, { store: { credits: 1, owned: ['x'] } }, { houses: {} }, { titles: { $where: 1 } }, { titles: { a: { $set: 1 } } }, { titles: deep }, { 'look.race': 'x' }, { __proto__x: 1 }, { feed: {} }, { titles: { t: 'x'.repeat(3000) } }])
     is(`refuse ${JSON.stringify(changes)?.slice(0, 50)}`, (await as(p1, 'save', { seat: s1, changes })).status, 400);
   const classes = { active: 1001, xp: { 1: 800, 1001: 3964 }, open: [1002], seen: { basics: 1, 1001: 1 } }; is('battle classes', (await as(p1, 'save', { seat: s1, changes: { classes } })).status, 200);
   for (const odd of [{ active: 7 }, { xp: { 1: -5 } }, { xp: { 1: 1.5 } }, { xp: { 9: 5 } }, { open: [5] }, { role: 1 }]) is(`refuse class ${JSON.stringify(odd)}`, (await as(p1, 'save', { seat: s1, changes: { classes: { ...classes, ...odd } } })).status, 400);
   is('cards and decks', (await as(p1, 'save', { seat: s1, changes: { cards: { won: { one01: 1620 }, own: { double: 3 }, decks: [{ name: 'Mine', cards: [['clone', 3], ['double', 2]] }], use: 0, seen: 1 } } })).status, 200); is('refuse a list of cards', (await as(p1, 'save', { seat: s1, changes: { cards: [1] } })).status, 400);
-  is('odd seat', (await as(p1, 'save', { seat: { $ne: '' }, changes: { wishList: [1] } })).status, 400); is('too much', (await as(p1, 'save', { seat: s1, changes: { houses: { a: Array(1100).fill('x'.repeat(1000)) } } })).status, 413);
-  is('big house', (await as(p1, 'save', { seat: s1, changes: { houses: { a: Array(3000).fill({ id: 1, at: [1.5, 2.25, 3], turn: 0.5 }) } } })).status, 200);
+  is('odd seat', (await as(p1, 'save', { seat: { $ne: '' }, changes: { wishList: [1] } })).status, 400); is('too much', (await as(p1, 'save', { seat: s1, changes: { feed: Array(4300).fill('x'.repeat(1000)) } })).status, 413);
   is('nothing else changed', (await as(p1, 'open', {})).data.look, look);
 
   // files and the game page
@@ -132,5 +131,5 @@ try {
   const h = (await get('/')).headers; is('headers', [h.get('x-frame-options'), h.get('x-content-type-options'), /unsafe/.test(h.get('content-security-policy')), h.get('access-control-allow-origin')], ['DENY', 'nosniff', false, null]);
   is('still running', server.exitCode, null);
 } catch (e) { bad++; console.log(e); }
-server.kill(); for (const c of ['users', 'sessions', 'limits', 'characters']) await db.collection(c).deleteMany({});
+server.kill(); for (const c of ['users', 'sessions', 'limits', 'characters', 'houses']) await db.collection(c).deleteMany({});
 await mongo.close(); console.log(`${good} right, ${bad} wrong`); process.exit(bad ? 1 : 0);

@@ -65,13 +65,13 @@ export function createOthers({ renderer, scene, camera, player, say }) {
   function add(c) {
     remove(c.id);
     const s = readState(new DataView(Uint8Array.from(atob(c.at), (x) => x.charCodeAt(0)).buffer), 0); s.at = now() - c.age - DELAY;
-    const o = { id: c.id, key: ++keys, name: c.name, gender: c.gender, title: c.title, role: c.role, look: c.look, state: s, next: [], acts: [], at: new THREE.Vector3(), off: new THREE.Vector3(), yaw: s.yaw, late: 1 };
+    const o = { id: c.id, key: ++keys, name: c.name, gender: c.gender, title: c.title, role: c.role, membership: c.membership, look: c.look, state: s, next: [], acts: [], at: new THREE.Vector3(), off: new THREE.Vector3(), yaw: s.yaw, late: 1 };
     o.at.copy(place(o, now())); all.set(o.id, o); label(o); dress(o);
   }
   function remove(id) { const o = all.get(id); if (!o) return; all.delete(id); unlabel(o); o.who?.close(); }
   const clear = () => { for (const id of [...all.keys()]) remove(id); };
   function label(o) {
-    unlabel(o); const s = playerTag(o.name, titleOf(o.title), o.role); if (o.role) { s.visible = false; scene.add(o.sign = s); return; }      // the few with a sign of their own are drawn by themselves
+    unlabel(o); const s = playerTag(o.name, titleOf(o.title), o.role, o.membership); if (o.role) { s.visible = false; scene.add(o.sign = s); return; }      // the few with a sign of their own are drawn by themselves
     o.tag = troupe.names.add(s); s.material.map.dispose(); s.material.dispose();
   }
   function unlabel(o) { troupe.names.remove(o.tag); o.tag = null; if (o.sign) { o.sign.removeFromParent(); o.sign.material.map.dispose(); o.sign.material.dispose(); o.sign = null; } }

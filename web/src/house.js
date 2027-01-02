@@ -1,7 +1,7 @@
 // Player houses. The lots, their light and the furniture come from the original's files (tools/build-housing.mjs); the windows are the game's own: HouseSelect, HouseOwnerWindow,
-// HouseEditWindow, HousePlacementContextWindow and HouseNameEditWindow. What the server kept is kept in saves.js (cwaHouses).
+// HouseEditWindow, HousePlacementContextWindow and HouseNameEditWindow. What the server kept is kept in saves.js, each lot by itself (cwaHouse:<lot>), and from there in the database.
 // As in recordings (youtube ZRyoJp7qJtY, KjX8zTlD1dw): the owner's panel at the bottom right; in edit mode it and the bar make way for the edit panel, which hides while a piece is placed.
-// The build area of Mustafar and the sizes 0.5 to 2 are those of the open server project Oxide. Ours: that every lot is free (prices are lost), the 15 degree turns, the words of house names.
+// The build area of Mustafar is that of the open server project Oxide. Ours: that every lot and all furniture is free, as much of it as one likes, and the words of house names.
 import { saves } from './saves.js';
 import { NAME } from './me.js';
 import * as THREE from 'three';
@@ -10,7 +10,8 @@ import { applyTextures, loadDDS } from './textures.js';
 import { buildOctree } from './slowly.js';
 import { furnish } from './effects.js';
 import { anyOpen, closeWindow, openWindow, runMovie } from './windows.js';
-import { buyFurniture, credits, itemRows, ownedCount, readStock } from './store.js';
+import { credits, isOwned, itemRows, readStock } from './store.js';
+import { ABOVE, LARGEST, MOST_PIECES, SMALLEST, STEP } from './houserules.js';
 import { windowSound } from './audio.js';
 import { label } from './text.js';
 import { settings } from './settings.js';
@@ -21,20 +22,20 @@ export const lotOf = (room) => (room?.startsWith(PREFIX) ? room.slice(PREFIX.len
 let list = null;                                          // housing/items.json: lots, categories, sets, items
 export const readHousing = async () => (list ??= await (await fetch('./assets/housing/items.json')).json());
 
-// ---- what is kept ---- { lot: { name: [three word numbers], locked, visited, things: [{ item, p, q, s }] } }
-let kept = null;
-const all = () => { if (!kept) { try { kept = JSON.parse(saves.cwaHouses || '{}'); } catch { kept = {}; } } return kept; };
-const houseOf = (id) => { const h = (all()[id] ??= {}); h.things ??= []; return h; };
-const save = () => { saves.cwaHouses = JSON.stringify(all()); };
-addEventListener('storage', (e) => { if (e.key === 'cwaHouses') kept = null; });
-const placedCount = (item) => Object.values(all()).reduce((n, h) => n + (h.things ?? []).filter((t) => t.item === item).length, 0);
+// ---- what is kept ---- its form: houserules.js
+const KEY = 'cwaHouse:', kept = new Map(), parse = (s, or) => { try { return JSON.parse(s) ?? or; } catch { return or; } };
+// Without an account all houses once lay in one entry of this browser; the server does the same for accounts.
+if (saves.cwaHouses) { for (const [id, h] of Object.entries(parse(saves.cwaHouses, {}))) saves[KEY + id] ??= JSON.stringify(h); delete saves.cwaHouses; }
+const houseOf = (id) => { if (!kept.has(id)) { const h = parse(saves[KEY + id] || '{}', {}); h.things ??= []; kept.set(id, h); } return kept.get(id); };
+const save = () => { saves[KEY + here.id] = JSON.stringify(here.house); };
+addEventListener('storage', (e) => { if (e.key?.startsWith(KEY)) kept.delete(e.key.slice(KEY.length)); });
 
 // ---- names ---- A house was named with three words from fixed lists (HouseNames.txt, 363 of them). Those words are lost, so these are ours; "Amazing Frontline Citadel" is on a recording.
 const WORDS = [['Amazing', 'Ancient', 'Brave', 'Crimson', 'Distant', 'Fearless', 'Golden', 'Grand', 'Hidden', 'Legendary', 'Mighty', 'Mysterious', 'Noble', 'Peaceful', 'Royal', 'Secret', 'Silent', 'Stellar'],
   ['Battle', 'Bounty', 'Clone', 'Crystal', 'Desert', 'Droid', 'Forest', 'Frontline', 'Galactic', 'Ice', 'Jedi', 'Lightsaber', 'Mandalorian', 'Outer Rim', 'Republic', 'Shadow', 'Starfighter', 'Volcano'],
   ['Academy', 'Base', 'Bunker', 'Camp', 'Citadel', 'Compound', 'Den', 'Fortress', 'Garden', 'Hall', 'Hideout', 'Manor', 'Outpost', 'Palace', 'Retreat', 'Sanctuary', 'Station', 'Temple']];
 const words = WORDS.flatMap((l, part) => l.map((w, i) => ({ Id: part * 100 + i + 1, Part: part + 1, String: w })));
-const nameOf = (id) => { const own = all()[id]?.name; return own ? own.map((n) => words.find((w) => w.Id === Number(n))?.String ?? '').join(' ') : list.lots.find((l) => l.id === id).name; };
+const nameOf = (id) => { const own = houseOf(id).name; return own ? own.map((n) => words.find((w) => w.Id === Number(n))?.String ?? '').join(' ') : list.lots.find((l) => l.id === id).name; };
 
 const table = (data) => (kind, a, b, c) => { const rows = data[a]?.(); return kind === 'rows' ? rows?.length ?? 0 : kind === 'data' ? (rows?.[b]?.[c] === undefined ? null : String(rows[b][c])) : kind === 'find' ? rows?.findIndex((r) => String(r[b]) === String(c)) ?? -1 : null; };
 
@@ -44,7 +45,7 @@ export async function openHouseList() {
   await readHousing();
   const TABS = ['My Houses', 'Search']; let tab = 1, looked = '', picked = null, asked = false;
   const rows = () => list.lots.filter((l) => tab === 1 || nameOf(l.id).toLowerCase().includes(looked.toLowerCase())).map((l) => {
-    const h = all()[l.id] ?? {}, things = h.things ?? [], name = nameOf(l.id), d = new Date(h.visited ?? 0);
+    const h = houseOf(l.id), { things } = h, name = nameOf(l.id), d = new Date(h.visited ?? 0);
     return { 'House Name': name, Name: name, HouseName: name, 'Owner Name': NAME, OwnerName: NAME, 'Instance Guid': l.id, HouseGuid: l.id, Guid: l.id, 'Icon Id': l.icon, IsLocked: +!!h.locked, HasRating: 0, Votes: 0, NumVotes: 0,
       FixtureCount: things.length, FurnitureScore: things.length, LastVisited: `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}` }; });
   const from = table({ 'BaseClient.Housing.MyHouseList': rows });
@@ -104,7 +105,7 @@ export function crowd(model, places, holder, indoor = true) {
 }
 
 // ---- on a lot ----
-const STEP = Math.PI / 12, SMALLEST = 0.5, LARGEST = 2, REACH = 80, ROOM = 24, ABOVE = 100;       // ABOVE: how high one may build, as in Oxide
+const REACH = 80, ROOM = 24;
 export const boundsOf = ({ area }, spawn) => [Math.min(area[0], spawn[0]) - ROOM, Math.min(area[1], spawn[2]) - ROOM, Math.max(area[2], spawn[0]) + ROOM, Math.max(area[3], spawn[2]) + ROOM];
 const hooks = { load: null, ask: null, howTo: null, settings: null, camera: null, player: null, dom: null, menus: () => {} };
 export function houseHooks(h) { Object.assign(hooks, h); go = h.go; say = h.ask; }
@@ -116,9 +117,8 @@ const modelOf = (file) => { if (!shapes.has(file)) shapes.set(file, hooks.load('
 export async function enterHouse(id, manifest, octree, world) {
   await Promise.all([readHousing(), readStock()]);
   const house = houseOf(id), group = new THREE.Group(); group.name = 'Furniture'; world.add(group); octree.extra = new Set();
-  house.visited = Date.now(); save();
   here = { id, house, octree, group, lot: manifest.lot, bounds: boundsOf(manifest.lot, manifest.spawn.position), pieces: [], edit: false, chosen: null, held: null, gone: false, owner: null, panel: null, menu: null, note: null };
-  const mine = here;
+  const mine = here; house.visited = Date.now(); save();
   await Promise.all([...new Set(house.things.map((t) => list.items[t.item]?.glb).filter(Boolean))].map(modelOf));
   for (const t of house.things) { const x = await stand(t); if (x) await solid(x); }
   return mine;
@@ -206,27 +206,26 @@ function renameHouse() {
 }
 
 // ---- edit mode: HouseEditWindow.swf ----
+const ENDLESS = 9999;                                     // what the window is told he has of each piece; placing one takes nothing away
 const ROOT = { categories: 65, sets: 30 }, MODES = { item_categories: 'categories', item_groups: 'sets' };        // the window looks for these two numbers
 async function startEdit() {
   const h = here; if (!h || h.edit) return; h.edit = true;
   document.getElementById('hud').classList.add('editing'); h.owner?.box.classList.add('away'); hooks.menus(); note(label('ui_house_enter_edit_mode_message'), 4000);
   const ids = Object.keys(list.items).map(Number), index = new Map(ids.map((id, i) => [id, i]));
-  let mode = 'item_categories', mineOnly = Object.keys(list.items).some((id) => ownedCount(Number(id)) > placedCount(Number(id))), many = false, chosen = new Set([1000]), shown = [], base = null;
-  const group = (id) => (id >= 2000 ? list.sets[id - 2000][1] : ids.filter((i) => list.items[i].at === id - 1000)), left = (id) => ownedCount(id) - placedCount(id);
-  const pick = () => { shown = [...new Set([...chosen].flatMap(group))].filter((id) => !mineOnly || left(id) > 0); };
+  let mode = 'item_categories', mineOnly = true, many = false, chosen = new Set([1000]), shown = [], base = null;
+  const group = (id) => (id >= 2000 ? list.sets[id - 2000][1] : ids.filter((i) => list.items[i].at === id - 1000));
+  const pick = () => { shown = [...new Set([...chosen].flatMap(group))].filter((id) => !mineOnly || isOwned(id)); };
   const update = () => setTimeout(() => { if (h.panel?.movie && !h.panel.movie.closed) { pick(); h.panel.movie.call('handleEditModeItemsUpdate'); } });
   h.refresh = () => { base = null; pick(); const m = h.panel?.movie; if (!m || m.closed) return; m.news('BaseClient.AllItemDefinitions'); m.news('BaseClient.PlayerInfo'); m.call('handleEditModeItemsUpdate'); };
   const node = (ID, parent, type, Name, icon) => ({ ID, 'Parent Row': parent, 'Node Type': type, Name, Description: '', 'Icon ID': icon, 'Total Count': 1, 'Owned Count': 1, 'Members Only': 0, 'On Sale': 0, New: 0 });
   const tree = [node(ROOT.categories, -1, 1, 'Furniture', 674), node(ROOT.sets, -1, 1, 'Furniture', 674), ...list.categories.map(([n, icon], i) => node(1000 + i, 0, 1, n, icon)), ...list.sets.map(([n, l], i) => node(2000 + i, 1, 2, n, l[0]))];
-  const row = (id) => { const own = ownedCount(id), used = placedCount(id); return { StackCount: own, ConsumedCount: used, QuantityInInventory: own - used, CanBuy: 1, MaxStackSize: 9999 }; };
+  const row = (id) => { const n = isOwned(id) ? ENDLESS : 0; return { StackCount: n, ConsumedCount: 0, QuantityInInventory: n, CanBuy: 0, MaxStackSize: ENDLESS }; };
   const definitions = () => (base ??= itemRows(ids).map((r, i) => ({ ...r, ...row(ids[i]), Description: '' })));
   const from = table({ ...instance, 'Inventory.Navigation': () => tree, 'BaseClient.AllItemDefinitions': definitions, 'BaseClient.InventoryItemsData': () => things, 'BaseClient.PlayerInfo': () => [{ Name: NAME, Guid: '1', NumCoins: credits(), Wallet: 0, IsMember: 1 }],
     'BaseClient.Housing.Instance.SelectedFixture': fixtureRow }), things = ids.map((id) => ({ 'Item ID': id, 'Item Guid': id }));
   pick();
   h.panel = await panel('houseEdit', 'HouseEditWindow.swf', (kind, a, b, c) => {
-    if (a === (kind === 'event' ? 'BuyItem' : 'CommerceHandler:BuyItem')) setTimeout(() => {
-      const got = buyFurniture(Number(b)); windowSound(got ? 'UI_MENU_PURCHASE' : 'REFUSED'); if (!got) say(label(16821)); h.refresh?.();
-    });
+    if (a === (kind === 'event' ? 'BuyItem' : 'CommerceHandler:BuyItem')) setTimeout(() => { windowSound('REFUSED'); say(itemRows([Number(b)])[0].Description); });       // only trophies are not his from the start
     if (kind !== 'lua') return from(kind, a, b, c);
     switch (a) {
       case 'HouseEditMode:GetMode': return mode;
@@ -240,7 +239,7 @@ async function startEdit() {
       case 'HouseEditMode:handleItemGroupItemsUpdate': case 'HouseEditMode:handleFilterItemDefinitionsUpdate': update(); return null;
       case 'InventoryScreen.FilterCategory': case 'InventoryScreen.SelectItemGroup': if (Number(b) >= 1000) { if (!many) chosen = new Set(); chosen.add(Number(b)); pick(); } return null;
       case 'InventoryScreen.GetItemDefinitionIndex': return index.get(Number(b)) ?? -1;
-      case 'HouseEditWindow:placeFixture': setTimeout(() => { if (here === h && left(Number(b)) > 0) placeNew(Number(b)); }); return null;
+      case 'HouseEditWindow:placeFixture': setTimeout(() => { if (here === h && isOwned(Number(b))) placeNew(Number(b)); }); return null;
       case 'HouseEditWindow:setEditMode': if (Number(b) === 0) setTimeout(stopEdit); return null;
       case 'HouseHandler:PickupAllFixtures': setTimeout(pickUpAll); return null;
       default: return null;
@@ -296,7 +295,7 @@ const aim = () => { ray.setFromCamera(v2.set(at.x / innerWidth * 2 - 1, 1 - at.y
 function under({ def: { box }, root }) { let low = Infinity; for (let i = 0; i < 8; i++) low = Math.min(low, corner.set(box[i & 1 ? 3 : 0], box[i & 2 ? 4 : 1], box[i & 4 ? 5 : 2]).applyQuaternion(root.quaternion).y); return low * root.scale.x; }
 const inside = ({ x, y, z }) => { const [x0, z0, x1, z1] = here.lot.area; return x >= x0 && x <= x1 && z >= z0 && z <= z1 && y >= here.lot.level - 5 && y <= here.lot.level + ABOVE; };
 async function placeNew(item) {
-  const h = here; if (h.held) return; choose(null);
+  const h = here; if (h.held) return; choose(null); if (h.house.things.length >= MOST_PIECES) return say(`There are ${MOST_PIECES} pieces in this house: it is full.`);
   const { yaw } = hooks.player, piece = await stand({ item, p: [0, -1e4, 0], q: new THREE.Quaternion().setFromAxisAngle(Y, Math.round(yaw / STEP) * STEP).toArray(), s: 1 });
   if (piece && here === h && h.edit && !h.held) hold(piece, 'move', true); else if (piece && here === h) drop(piece);
 }
@@ -320,7 +319,7 @@ function hold(piece, how, fresh = false) {
       this.update(); if (!this.ok) { windowSound('REFUSED'); note(label('CantPlaceFixtureHere'), 2000); return; }
       if (fresh) h.house.things.push(piece.t);
       settle(piece); end();
-      if (fresh && again && ownedCount(piece.t.item) > placedCount(piece.t.item)) placeNew(piece.t.item);         // the game's help page: hold Ctrl while clicking to place more
+      if (fresh && again) placeNew(piece.t.item);         // the game's help page: hold Ctrl while clicking to place more
     },
     stop() { if (fresh) drop(piece); else { root.position.copy(was.p); root.scale.setScalar(was.s); root.updateMatrixWorld(true); solid(piece); } end(); } };
 }

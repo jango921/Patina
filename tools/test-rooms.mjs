@@ -14,7 +14,7 @@ try {
   const a = await join(0, 'Veranda', { x: 1.5, z: -2 }); await wait(60); const b = await join(1); await wait(100);
   is('first alone', a.of('room')[0].who, []); const [x] = b.of('room')[0].who; is('second sees first', [x.name, x.gender, x.title, x.look.wear[3]], ['Bot 1', 'male', 0, 112]);
   is('where', readState(new DataView(new Uint8Array(Buffer.from(x.at, 'base64')).buffer), 0).x, 1.5); is('first is told', a.of('in').map((m) => m.who.name), ['Bot 2']);
-  is('no secrets', [Object.keys(x).sort().join()], ['age,at,gender,id,look,name,title']);
+  is('no secrets', [Object.keys(x).sort().join()], ['age,at,gender,id,look,membership,name,title']);
   a.move({ x: 2, vx: 7.8, yaw: 1, flags: 2 }); await wait(250);
   const m = b.moves[0]; is('movement', m && [b.moves.length, m.length, m[0], readState(new DataView(m.buffer, m.byteOffset), 3)], [1, 19, x.id, { x: 2, y: 0, z: 0, vx: 7.8, vy: 0, vz: 0, yaw: 1, flags: 2 }]); is('not to himself', a.moves.length, 0);
   // talking and doing

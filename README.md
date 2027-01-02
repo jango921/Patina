@@ -72,6 +72,25 @@ npm start
 Create an account and press **Play now**. The first start generates the database credentials and writes them to `.env`. Never share that file, and keep a backup: without it, the accounts in the database cannot be accessed.
 
 <details>
+<summary><b>After pulling an update</b></summary>
+
+Git brings only code. What is made from the game's files (`web/assets`, `web/art`) has to be built again on each computer where a tool changed. This needs ImageMagick and the folders `extracted` and `client_original`, which are never in git. The commands below are for a computer on which the whole game has been built before (`web/Runtime` and `web/art` are there); on a new one, run the whole pipeline with `npm run build` instead.
+
+```bash
+git pull
+npm install
+npm run build:cards               # Card Assault, from tools/local/cards.mjs
+node tools/build-namefont.mjs     # the emblem beside the names of members
+npm run build:sr                  # the boost pads of the speeder bike tracks
+npm run test:cards
+npm start
+```
+
+Card Assault appears in the games portal once `web/assets/cards/cards.json` has been built. If it is missing there, run `npm run build:cards` again and reload the page. The database updates itself when the server starts.
+
+</details>
+
+<details>
 <summary><b>More commands</b></summary>
 
 | Command | What it does |
@@ -79,6 +98,7 @@ Create an account and press **Play now**. The first start generates the database
 | `npm run offline` | The game alone, without accounts or a database |
 | `npm run test:auth` | Attacks the account system, using a test database |
 | `npm run test:rooms` | Checks that players see each other correctly |
+| `npm run test:houses` | Checks that houses are kept, and only as their owner left them |
 | `npm run test:duel` | Checks the duel rules, alone and between two accounts |
 | `npm run test:cards` | Plays the decks of Card Assault against each other and checks the rules |
 | `npm run test:combat` | Checks the rules of the ground battles and that every enemy has a place to stand |
@@ -104,7 +124,7 @@ These apply to this project, its website, its videos and any server we run.
 - 🏷️ **No borrowed branding.** No Star Wars names, logos or artwork in the project's name, website or promotion. The original is named only where it is needed to say what Patina works with.
 - 💸 **No money.** No paid items, no donations, and no advertisements for commercial products.
 - 🪙 **Credits only.** See below.
-- 📦 **No game assets.** No models, textures, audio, game text or original binaries in this repository, its issues or its releases.
+- 📦 **No game assets.** No models, textures, audio, game text or original binaries in this repository, its issues or its releases. One exception: the card table of Card Assault (`tools/local/cards.mjs`) has the original names and numbers of cards, and the text of one, beside our own rules and decks.
 - 🤝 **Give back to Oxide.** New features are written so that they can be contributed to Oxide: see [CONTRIBUTING.md](CONTRIBUTING.md).
 - 📣 **Mention Oxide** on the website and in every video.
 
